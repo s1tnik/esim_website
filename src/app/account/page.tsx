@@ -1,0 +1,178 @@
+import Link from "next/link";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { Smartphone, ShoppingBag, Settings, ArrowUpRight } from "lucide-react";
+import { getDb } from "@/lib/db/client";
+import { SESSION_COOKIE } from "@/lib/auth/http";
+import { sessionInfo } from "@/lib/auth/service";
+import { ownedOrders } from "@/lib/account/orders";
+import { dateLabel, money, orderStatuses } from "@/lib/account/status";
+import { LogoutButton } from "@/components/auth/logout-button";
+import { PasswordForm } from "@/components/auth/password-form";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableHeader,
+  TableHead,
+  TableRow,
+  TableBody,
+  TableCell,
+} from "@/components/ui/table";
+
+export default async function Account() {
+  const db = getDb();
+  const session = await sessionInfo(
+    db,
+    (await cookies()).get(SESSION_COOKIE)?.value,
+  );
+  if (!session) redirect("/login");
+  const [orders, credentials] = await Promise.all([
+    ownedOrders(db, session.user.id),
+    db.user.findUniqueOrThrow({
+      where: { id: session.user.id },
+      select: { passwordHash: true },
+    }),
+  ]);
+  return (
+    <main className="shell min-h-[70vh] py-10 md:py-14">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-5">
+        <div>
+          <span className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</span>
+          <h1 className="my-3 text-3xl tracking-tight md:text-4xl">
+            Ваши путешествия, ваша связь.
+          </h1>
+          <p className="m-0 break-all text-sm text-muted-foreground">
+            {session.user.email}
+          </p>
+        </div>
+        <LogoutButton />
+      </div>
+      <Tabs defaultValue="esims" className="gap-6">
+        <TabsList className="max-w-full">
+          <TabsTrigger value="esims">
+            <Smartphone />
+            Мои eSIM
+          </TabsTrigger>
+          <TabsTrigger value="orders">
+            <ShoppingBag />
+            Заказы
+          </TabsTrigger>
+          <TabsTrigger value="settings">
+            <Settings />
+            Настройки
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="esims">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-xl">Мои eSIM</CardTitle>
+              <CardDescription>
+                Ваши подключения для будущих путешествий.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col items-center rounded-xl bg-muted/40 px-5 py-12 text-center">
+                <Smartphone className="mb-4 size-10 text-foreground" />
+                <h2 className="m-0 text-xl tracking-tight">
+                  {orders.length
+                    ? "Ваши покупки — в разделе заказов"
+                    : "Пока нет подключений"}
+                </h2>
+                <p className="mb-6 max-w-md text-sm leading-relaxed text-muted-foreground">
+                  {orders.length
+                    ? "Здесь появятся профили, QR-коды и остаток трафика после подключения сервиса выдачи."
+                    : "Выберите направление для следующей поездки. После запуска оплаты купленные eSIM появятся здесь."}
+                </p>
+                <Button asChild>
+                  <Link href="/#catalog">
+                    Выбрать направление <ArrowUpRight />
+                  </Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="orders">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-xl">История заказов</CardTitle>
+              <CardDescription>
+                Последние 50 заказов вашего аккаунта.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {orders.length ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Заказ</TableHead>
+                      <TableHead>Дата</TableHead>
+                      <TableHead>Статус</TableHead>
+                      <TableHead className="text-right">Сумма</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {orders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell>
+                          <Link
+                            href={`/account/orders/${order.id}`}
+                            className="font-medium text-foreground underline-offset-4 hover:underline"
+                          >
+                            {order.items[0]?.planName ??
+                              `Заказ ${order.id.slice(0, 8)}`}
+                          </Link>
+                        </TableCell>
+                        <TableCell>{dateLabel(order.createdAt)}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">
+                            {orderStatuses[order.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {money(order.totalMinor, order.currency)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <p className="py-6 text-sm text-muted-foreground">
+                  У вас пока нет заказов. Новые покупки появятся здесь.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="settings">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-xl">Вход и безопасность</CardTitle>
+              <CardDescription>
+                Почта подтверждена: {session.user.email}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PasswordForm
+                hasPassword={Boolean(credentials.passwordHash)}
+                recentEmailVerification={Boolean(
+                  session.emailVerifiedAt &&
+                  session.emailVerifiedAt.getTime() > Date.now() - 15 * 60_000,
+                )}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </main>
+  );
+}

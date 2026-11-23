@@ -1,0 +1,366 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  BUYER
+  SUPPORT
+  ADMIN
+}
+
+enum Channel {
+  WEBSITE
+  YANDEX_MARKET
+  WB_DIGITAL
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  FULFILLING
+  DELIVERED
+  NEEDS_REVIEW
+  CANCELED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  CANCELED
+  REFUNDED
+}
+
+enum OperationStatus {
+  PENDING
+  IN_PROGRESS
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  CONFIRMED
+  FAILED
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id          String    @id @default(uuid()) @db.Uuid
+  email       String    @unique @db.VarChar(320)
+  role        Role      @default(BUYER)
+  passwordHash String?  @db.VarChar(256)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  sessions    Session[]
+  orders      Order[]
+  auditLogs   AuditLog[]
+}
+
+model Session {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  tokenHash   String    @unique @db.Char(64)
+  emailVerifiedAt DateTime? @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Plan {
+  id                   String    @id @default(uuid()) @db.Uuid
+  supplier             String    @default("tsim") @db.VarChar(32)
+  supplierPlanId       String    @db.VarChar(128)
+  name                 String    @db.VarChar(500)
+  durationDays         Int
+  dataAllowanceMb      Decimal?  @db.Decimal(18, 3)
+  isDaily              Boolean   @default(false)
+  canQueryUsage        Boolean   @default(false)
+  supportsTopup        Boolean   @default(false)
+  scheduledActivation Boolean   @default(false)
+  supplierTimeZone     String?   @db.VarChar(64)
+  supplierActive       Boolean   @default(false)
+  published            Boolean   @default(false)
+  costAmount           Decimal   @db.Decimal(18, 6)
+  costCurrency         String    @db.Char(3)
+  lastSyncedAt         DateTime? @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+  coverages            PlanCoverage[]
+  prices               Price[]
+  orderItems           OrderItem[]
+  marketplaceOffers    MarketplaceOffer[]
+
+  @@unique([supplier, supplierPlanId])
+  @@index([published, supplierActive])
+}
+
+model Country {
+  code        String         @id @db.Char(2)
+  nameRu      String         @db.VarChar(128)
+  region      String         @db.VarChar(64)
+  coverages   PlanCoverage[]
+}
+
+model PlanCoverage {
+  planId      String    @db.Uuid
+  countryCode String    @db.Char(2)
+  operators   String[]
+  plan        Plan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  country     Country   @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+
+  @@id([planId, countryCode])
+  @@index([countryCode])
+}
+
+// Historical prices remain available; OrderItem also stores a purchase-time snapshot.
+model Price {
+  id          String    @id @default(uuid()) @db.Uuid
+  planId      String    @db.Uuid
+  amountMinor Int
+  currency    String    @default("RUB") @db.Char(3)
+  active      Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  plan        Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([planId])
+}
+
+model Order {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            String?      @db.Uuid
+  buyerEmail        String?      @db.VarChar(320)
+  guestSessionId    String?      @db.Uuid
+  checkoutKey       String?      @unique @db.Uuid
+  checkoutFingerprint String?    @db.Char(64)
+  channel           Channel      @default(WEBSITE)
+  channelAccountId  String       @default("website") @db.VarChar(128)
+  externalOrderId   String?      @db.VarChar(128)
+  status            OrderStatus  @default(PENDING_PAYMENT)
+  currency          String       @default("RUB") @db.Char(3)
+  totalMinor        Int
+  paidAt            DateTime?    @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @db.Timestamptz(3)
+  user              User?        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guestSession      GuestSession? @relation(fields: [guestSessionId], references: [id], onDelete: Restrict)
+  items             OrderItem[]
+  payments          Payment[]
+
+  @@unique([channel, channelAccountId, externalOrderId])
+  @@index([guestSessionId])
+  @@index([buyerEmail, userId])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+// One row per purchased unit: quantity 3 = three rows and three independent fulfillments.
+model OrderItem {
+  id                 String    @id @default(uuid()) @db.Uuid
+  orderId            String    @db.Uuid
+  planId             String    @db.Uuid
+  position           Int
+  externalItemId     String?   @db.VarChar(128)
+  unitIndex          Int       @default(0)
+  planName           String    @db.VarChar(500)
+  supplierPlanId     String    @db.VarChar(128)
+  unitPriceMinor     Int
+  durationDays       Int
+  dataAllowanceMb    Decimal?  @db.Decimal(18, 3)
+  isDaily            Boolean
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  order              Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  plan               Plan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  esim               Esim?
+  supplierOperation  SupplierOperation?
+  deliveries         Delivery[]
+
+  @@unique([orderId, position])
+  @@unique([orderId, externalItemId, unitIndex])
+  @@index([planId])
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  orderId           String        @db.Uuid
+  provider          String        @default("yookassa") @db.VarChar(32)
+  providerAccountId String        @db.VarChar(128)
+  providerPaymentId String?       @db.VarChar(128)
+  idempotencyKey    String        @unique @db.Uuid
+  status            PaymentStatus @default(PENDING)
+  amountMinor       Int
+  currency          String        @default("RUB") @db.Char(3)
+  verifiedAt        DateTime?     @db.Timestamptz(3)
+  testMode          Boolean       @default(true)
+  requestBody       Json?
+  createStartedAt   DateTime?     @db.Timestamptz(3)
+  confirmationUrl   String?       @db.Text
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerAccountId, providerPaymentId])
+  @@index([orderId])
+}
+
+// UNKNOWN requires reconciliation; it must not be retried as a new purchase automatically.
+model SupplierOperation {
+  id                String          @id @default(uuid()) @db.Uuid
+  orderItemId       String          @unique @db.Uuid
+  supplier          String          @default("tsim") @db.VarChar(32)
+  supplierAccountId String          @db.VarChar(128)
+  supplierOrderId   String?         @db.VarChar(128)
+  status            OperationStatus @default(PENDING)
+  attempts          Int             @default(0)
+  lastErrorCode     String?         @db.VarChar(64)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+  orderItem         OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@unique([supplier, supplierAccountId, supplierOrderId])
+  @@index([status, createdAt])
+}
+
+model Esim {
+  id                 String    @id @default(uuid()) @db.Uuid
+  orderItemId        String    @unique @db.Uuid
+  supplier           String    @default("tsim") @db.VarChar(32)
+  supplierAccountId  String    @db.VarChar(128)
+  deviceId           String    @db.VarChar(128)
+  // Encrypted payload only. No plaintext LPA, QR URL or install URLs.
+  credentialsEncrypted Bytes
+  encryptionKeyVersion String  @db.VarChar(64)
+  activatedAt        DateTime? @db.Timestamptz(3)
+  expiresAt          DateTime? @db.Timestamptz(3)
+  usageMb            Decimal?  @db.Decimal(18, 3)
+  usageUpdatedAt     DateTime? @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  orderItem          OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@unique([supplier, supplierAccountId, deviceId])
+}
+
+model Delivery {
+  id                String         @id @default(uuid()) @db.Uuid
+  orderItemId       String         @db.Uuid
+  destination       String         @db.VarChar(32)
+  status            DeliveryStatus @default(PENDING)
+  externalReceiptId String?        @db.VarChar(128)
+  attempts          Int            @default(0)
+  lastErrorCode     String?        @db.VarChar(64)
+  sentAt            DateTime?      @db.Timestamptz(3)
+  confirmedAt       DateTime?      @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+  orderItem         OrderItem      @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@unique([orderItemId, destination])
+  @@index([status, createdAt])
+}
+
+model WebhookEvent {
+  id           String    @id @default(uuid()) @db.Uuid
+  provider     String    @db.VarChar(32)
+  accountId    String    @db.VarChar(128)
+  dedupKey     String    @db.VarChar(256)
+  eventType    String    @db.VarChar(128)
+  // Store allowlisted identifiers only, never raw supplier activation payloads.
+  referenceId  String    @db.VarChar(128)
+  receivedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt  DateTime? @db.Timestamptz(3)
+
+  @@unique([provider, accountId, dedupKey])
+  @@index([processedAt, receivedAt])
+}
+
+model Outbox {
+  id           String    @id @default(uuid()) @db.Uuid
+  dedupKey     String    @unique @db.VarChar(256)
+  topic        String    @db.VarChar(64)
+  aggregateId  String    @db.Uuid
+  status       JobStatus @default(PENDING)
+  attempts     Int       @default(0)
+  availableAt  DateTime  @default(now()) @db.Timestamptz(3)
+  lockedUntil  DateTime? @db.Timestamptz(3)
+  lockToken    String?   @db.Uuid
+  lastErrorCode String?  @db.VarChar(64)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  completedAt  DateTime? @db.Timestamptz(3)
+
+  @@index([status, availableAt])
+}
+
+model AuditLog {
+  id           String    @id @default(uuid()) @db.Uuid
+  actorId      String?   @db.Uuid
+  action       String    @db.VarChar(128)
+  entityType   String    @db.VarChar(64)
+  entityId     String    @db.VarChar(128)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  actor        User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId])
+}
+
+model MarketplaceOffer {
+  id                String    @id @default(uuid()) @db.Uuid
+  channel           Channel
+  channelAccountId  String    @db.VarChar(128)
+  externalOfferId   String    @db.VarChar(128)
+  planId            String    @db.Uuid
+  enabled           Boolean   @default(false)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+  plan              Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@unique([channel, channelAccountId, externalOfferId])
+  @@index([planId])
+}
+
+model LoginChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  tokenHash  String    @unique @db.Char(64)
+  email      String    @db.VarChar(320)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@index([email, createdAt])
+}
+
+model AuthRateLimit {
+  key         String   @id @db.VarChar(128)
+  count       Int      @default(1)
+  windowStart DateTime @db.Timestamptz(3)
+  expiresAt   DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model GuestSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @db.Char(64)
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  orders    Order[]
+
+  @@index([expiresAt])
+}

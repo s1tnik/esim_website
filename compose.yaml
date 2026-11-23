@@ -1,0 +1,20 @@
+# Development only. Production credentials and backups must be configured separately.
+name: esim-store
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: esim
+      POSTGRES_PASSWORD: esim_local_only
+      POSTGRES_DB: esim
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U esim -d esim"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres_data:

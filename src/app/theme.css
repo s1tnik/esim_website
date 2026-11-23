@@ -1,0 +1,83 @@
+:root {
+  --background: #f7f8fb;
+  --foreground: #0c102d;
+  --card: #ffffff;
+  --card-foreground: #0c102d;
+  --popover: #ffffff;
+  --popover-foreground: #0c102d;
+  --primary: #ffd83d;
+  --primary-foreground: #0c102d;
+  --secondary: #eaf0fc;
+  --secondary-foreground: #0c102d;
+  --muted: #edf0f6;
+  --muted-foreground: #596076;
+  --accent: #e6ecf9;
+  --accent-foreground: #0c102d;
+  --destructive: #b42318;
+  --border: #e0e4ed;
+  --input: #c8cfde;
+  --ring: #7389ba;
+  --radius: 1rem;
+  --ink: var(--foreground);
+  --bg: var(--background);
+  --site-muted: var(--muted-foreground);
+  --line: var(--border);
+  --hero-surface: #edf2fb;
+  --warm: #fff9df;
+  --blue-soft: #edf3fe;
+}
+.dark {
+  --background: #0d1226;
+  --foreground: #f0f3fc;
+  --card: #171f36;
+  --card-foreground: #f0f3fc;
+  --popover: #1b243d;
+  --popover-foreground: #f0f3fc;
+  --primary: #ffd83d;
+  --primary-foreground: #0c102d;
+  --secondary: #25314c;
+  --secondary-foreground: #f0f3fc;
+  --muted: #202a42;
+  --muted-foreground: #b4bfd5;
+  --accent: #2c3958;
+  --accent-foreground: #f0f3fc;
+  --destructive: #ff9990;
+  --border: #34405d;
+  --input: #56617b;
+  --ring: #a4b8eb;
+  --hero-surface: #141e34;
+  --warm: #2b2930;
+  --blue-soft: #1c2943;
+}
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+@layer base {
+  [data-slot] {
+    border-color: var(--border);
+    border-style: solid;
+    border-width: 0;
+  }
+}
