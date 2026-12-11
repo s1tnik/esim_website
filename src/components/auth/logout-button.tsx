@@ -23,7 +23,7 @@ export function LogoutButton() {
   }
   return (
     <div>
-      <Button variant="outline" disabled={busy} onClick={logout}>
+      <Button pending={busy} variant="outline" disabled={busy} onClick={logout}>
         <LogOut />
         Выйти
       </Button>

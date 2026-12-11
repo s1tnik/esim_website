@@ -1,0 +1,65 @@
+import { test, expect } from '@playwright/test';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../src/generated/prisma/client';
+import { hashToken } from '../../src/lib/auth/crypto';
+import { processFulfillment } from '../../src/lib/fulfillment/service';
+import { MockSupplier } from '../../src/lib/fulfillment/supplier';
+import { CredentialVault } from '../../src/lib/fulfillment/credentials';
+import { processRefund } from '../../src/lib/payments/refunds';
+import { MockGateway } from '../../src/lib/payments/gateways/mock';
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.E2E_DATABASE_URL! }) });
+test.afterAll(async () => { await db.$disconnect(); });
+test('owner refunds a mock payment through the admin panel; activation access closes and original points return once', async ({ browser }) => {
+  test.setTimeout(150000);
+  async function signed(role: 'ADMIN' | 'BUYER' | 'SUPPORT') {
+    const user = await db.user.create({ data: { email: `${randomUUID()}@example.test`, name: 'Тестовый пользователь', role } });
+    const token = randomBytes(32).toString('hex');
+    await db.session.create({ data: { userId: user.id, tokenHash: hashToken(token), emailVerifiedAt: new Date(), expiresAt: new Date(Date.now() + 600000) } });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await context.addCookies([{ name: 'esim_session', value: token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
+    const page = await context.newPage(); page.setDefaultNavigationTimeout(30000);
+    return { user, context, page };
+  }
+  const owner = await signed('ADMIN'), buyer = await signed('BUYER'), support = await signed('SUPPORT');
+  try {
+    const plan = await db.plan.create({ data: { supplier: 'demo', supplierPlanId: randomUUID(), name: 'Тариф для проверки возврата', durationDays: 7, dataAllowanceMb: 1024, supplierActive: true, published: true, prices: { create: { amountMinor: 100000, active: true } } } });
+    const source = await db.order.create({ data: { userId: buyer.user.id, totalMinor: 10000, paidAt: new Date(Date.now() - 30 * 86400000), status: 'DELIVERED', items: { create: { planId: plan.id, position: 0, planName: 'Предыдущая покупка', supplierPlanId: 'private', unitPriceMinor: 10000, cashPaidMinor: 10000, durationDays: 7, isDaily: false } } }, include: { items: true } });
+    const sourceLot = await db.bonusLot.create({ data: { orderItemId: source.items[0].id, amount: 100, remaining: 100, availableAt: new Date(Date.now() - 86400000), expiresAt: new Date(Date.now() + 300 * 86400000) } });
+    expect((await support.context.request.get('http://localhost:3100/api/admin/refunds')).status()).toBe(404);
+    expect((await buyer.context.request.post('http://localhost:3100/api/admin/refunds', { headers: { Origin: 'http://localhost:3100' }, data: { action: 'preview', orderId: source.id } })).status()).toBe(404);
+    await buyer.page.goto(`/checkout/${plan.id}`);
+    await buyer.page.getByLabel('Списать бонусы', { exact: true }).fill('50'); await buyer.page.getByRole('checkbox').check();
+    await buyer.page.getByRole('button', { name: 'Рассчитать скидку', exact: true }).click();
+    await expect(buyer.page.getByLabel('Расчёт заказа')).toContainText('950', { timeout: 30000 });
+    await buyer.page.getByRole('button', { name: 'Оформить тестовый заказ', exact: true }).click();
+    await expect(buyer.page).toHaveURL(/\/orders\/[a-f0-9-]+$/);
+    const orderId = new URL(buyer.page.url()).pathname.split('/').at(-1)!;
+    await buyer.page.getByRole('button', { name: 'Перейти к тестовой оплате', exact: true }).click();
+    await expect(buyer.page).toHaveURL(/127\.0\.0\.1:3101\/mock\/checkout/, { timeout: 30000 });
+    await buyer.page.getByRole('button', { name: 'Подтвердить тестовую оплату' }).click();
+    await expect(buyer.page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+    await expect(buyer.page.getByText('Оплачен', { exact: true })).toBeVisible();
+    const item = await db.orderItem.findFirstOrThrow({ where: { orderId } });
+    await processFulfillment(db, new MockSupplier(), new CredentialVault({ v1: Buffer.alloc(32, 7) }, 'v1'), item.id);
+    const esim = await db.esim.findUniqueOrThrow({ where: { orderItemId: item.id } });
+    expect((await buyer.context.request.get(`http://localhost:3100/api/v1/esims/${esim.id}`)).status()).toBe(200);
+    await owner.page.goto(`/admin/refunds?orderId=${orderId}`); await owner.page.getByRole('button', { name: 'Проверить заказ', exact: true }).click();
+    await expect(owner.page.getByText('Выберите позиции для возврата', { exact: true })).toBeVisible();
+    await owner.page.getByRole('checkbox', { name: 'Вернуть позицию 1' }).check(); await owner.page.getByLabel('Причина для журнала').fill('Локальный возврат без банковских списаний');
+    await owner.page.getByRole('button', { name: 'Оформить возврат', exact: true }).click();
+    await expect(owner.page.getByRole('status')).toContainText('поставлена в очередь');
+    const refund = await db.refund.findFirstOrThrow({ where: { orderId } });
+    expect((await buyer.context.request.get(`http://localhost:3100/api/v1/esims/${esim.id}/qr`, { maxRetries: 1 })).status()).toBe(404);
+    await processRefund(db, new MockGateway({ baseUrl: 'http://127.0.0.1:3101/mock/', token: 'test_mock_server', accountId: 'local-simulator', appOrigin: 'http://localhost:3100' }), refund.id);
+    await expect(owner.page.getByText(/Возврат подтверждён ·/)).toBeVisible({ timeout: 15000 });
+    const payment = await db.payment.findUniqueOrThrow({ where: { id: refund.paymentId } }); expect(payment.provider).toBe('mock'); expect(payment.refundedMinor).toBe(95000);
+    expect((await db.bonusLot.findUniqueOrThrow({ where: { id: sourceLot.id } })).remaining).toBe(100);
+    const balance = await (await buyer.context.request.get('http://localhost:3100/api/v1/loyalty')).json(); expect(balance.availablePoints).toBe(100); expect(balance.pendingPoints).toBe(0);
+    expect((await buyer.context.request.get(`http://localhost:3100/api/v1/esims/${esim.id}`)).status()).toBe(404);
+    await buyer.page.goto(`/orders/${orderId}`); await expect(buyer.page.getByText('Возвращён', { exact: true })).toBeVisible();
+    const duplicate = await owner.context.request.post('http://localhost:3100/api/admin/refunds', { headers: { Origin: 'http://localhost:3100' }, data: { action: 'create', orderId, itemIds: [item.id], key: refund.requestKey, reason: refund.reason, expectedMinor: 95000 } });
+    expect(duplicate.status()).toBe(201); expect(await db.refund.count({ where: { orderId } })).toBe(1);
+    expect(await owner.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await Promise.allSettled([owner.context.close(), buyer.context.close(), support.context.close()]); }
+});

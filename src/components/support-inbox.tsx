@@ -1,0 +1,6 @@
+'use client';
+import {useCallback,useEffect,useState} from 'react';
+import {SupportButton} from '@/components/site/support';
+import {supportCategories,supportStatuses,type SupportCategory} from '@/lib/support/constants';
+type Thread={id:string;category:string;status:string;unread:number};
+export function SupportInbox(){const [rows,setRows]=useState<Thread[]|null>(null),[message,setMessage]=useState('');const load=useCallback(async()=>{const response=await fetch('/api/v1/support/threads',{cache:'no-store'}),body=await response.json();if(!response.ok){setMessage(body.message);return;}setRows(body.threads);},[]);useEffect(()=>{void load().catch(()=>setMessage('Не удалось загрузить обращения.'));const timer=setInterval(()=>{if(!document.hidden)void load().catch(()=>{});},15000);return()=>clearInterval(timer);},[load]);return <div className="space-y-4"><SupportButton className="leto-button">Открыть поддержку</SupportButton>{message&&<p role="status">{message}</p>}{rows?.length===0&&<p>Обращений пока нет.</p>}{rows?.map(row=><article key={row.id} className="space-y-2 rounded-lg border p-4"><h2>{supportCategories[row.category as SupportCategory]}</h2><p>{supportStatuses[row.status]}{row.unread>0?` · Новых сообщений: ${row.unread}`:''}</p><SupportButton className="underline" threadId={row.id}>Открыть переписку</SupportButton></article>)}</div>;}

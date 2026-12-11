@@ -1,0 +1,16 @@
+[Unit]
+Description=Check LETO application, disk and backup freshness
+After=docker.service nginx.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/leto/check-health.py
+TimeoutStartSec=90
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/leto-monitor
+StateDirectory=leto-monitor
+StateDirectoryMode=0700

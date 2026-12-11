@@ -24,6 +24,7 @@ export function ConfirmForm() {
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(''), [marketing, setMarketing] = useState(false);
   useEffect(() => {
     const fromHash = new URLSearchParams(window.location.hash.slice(1)).get(
       "token",
@@ -69,7 +70,7 @@ export function ConfirmForm() {
       const response = await fetch("/api/auth/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({ token, ...(preview?.isNewAccount ? { name, marketing } : {}) }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -116,13 +117,14 @@ export function ConfirmForm() {
                 className="h-11 bg-muted/40"
               />
             </div>
+            {preview.isNewAccount && <><div className="space-y-2"><Label htmlFor="link-name">Ваше имя</Label><Input id="link-name" autoComplete="given-name" maxLength={100} required value={name} onChange={e => setName(e.target.value)} /></div><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={marketing} onChange={e => setMarketing(e.target.checked)} />Соглашаюсь получать новости и специальные предложения</label><p className="text-xs text-muted-foreground">Нажимая «Создать аккаунт», принимаю <Link href="/info/offer" className="underline">Договор-оферту</Link> и <Link href="/info/privacy" className="underline">Политику конфиденциальности</Link>.</p></>}
             <p className="m-0 text-xs leading-relaxed text-muted-foreground">
               {preview.isNewAccount
                 ? "Пароль не обязателен. Вы сможете добавить его в настройках после регистрации."
                 : "Если это не ваша почта, не продолжайте — запросите ссылку для своего адреса."}
             </p>
-            <Button className="h-11 w-full" disabled={busy}>
-              {busy ? <LoaderCircle className="animate-spin" /> : <Check />}
+            <Button pending={busy} className="h-11 w-full" disabled={busy}>
+              <Check />
               {preview.isNewAccount ? "Создать аккаунт" : "Войти"}
             </Button>
           </form>

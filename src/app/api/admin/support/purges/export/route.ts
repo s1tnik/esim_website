@@ -1,0 +1,5 @@
+import {currentUser,jsonPrivate,privateHeaders} from '@/lib/auth/http';
+import {getDb} from '@/lib/db/client';
+import {prepareSupportPrivacy} from '@/lib/support/cleanup';
+import {supportFailure} from '@/lib/support/http';
+export async function GET(){const user=await currentUser();if(user?.role!=='ADMIN')return jsonPrivate({message:'Не найдено.'},404);try{const db=getDb();await prepareSupportPrivacy(db);if(await db.supportPurge.count()>5000)return jsonPrivate({message:'В журнале больше 5000 записей. Нужна выгрузка частями; неполный файл не создан.'},413);const rows=await db.supportPurge.findMany({orderBy:[{purgedAt:'asc'},{id:'asc'}],select:{id:true,closedAt:true,purgedAt:true,messageCount:true,helpful:true}});const csv='\uFEFFИдентификатор;Закрыто UTC;Очищено UTC;Сообщений;Помогло\r\n'+rows.map(row=>[row.id,row.closedAt.toISOString(),row.purgedAt.toISOString(),row.messageCount,row.helpful?'Да':'Нет'].join(';')).join('\r\n');return new Response(csv,{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="support-cleanup.csv"'}});}catch(error){return supportFailure(error);}}

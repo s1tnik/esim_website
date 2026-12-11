@@ -1,10 +1,12 @@
+import { SupportButton } from '@/components/site/support';
+import { BuyerRefundClaimsPanel } from '@/components/buyer-refund-claims';
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { buyerAccess } from "@/lib/checkout/http";
 import { getDb } from "@/lib/db/client";
 import { receiptOrder } from "@/lib/checkout/receipt";
-import { paymentsAvailable } from "@/lib/payments/config";
+import { paymentsAvailable } from "@/lib/payments/runtime";
 import { dateLabel, money, orderStatuses } from "@/lib/account/status";
 import { ReceiptActions } from "@/components/checkout/receipt-actions";
 import { Button } from "@/components/ui/button";
@@ -59,9 +61,12 @@ export default async function ReceiptPage({
               >
                 <span>
                   {item.planName} · {item.durationDays} дней
+                  {(item.couponDiscountMinor > 0 || item.bonusSpentPoints > 0) && <small className="block">Цена {money(item.unitPriceMinor, order.currency)} · скидка {money(item.couponDiscountMinor, order.currency)} · бонусами {item.bonusSpentPoints}</small>}
+                  {item.refundStatus && <small className="block">{item.refundStatus === 'SUCCEEDED' ? 'Возврат подтверждён' : 'Возврат обрабатывается'}</small>}
+                  {item.bonusEarnedPoints > 0 && <small className="block">Начислим {item.bonusEarnedPoints} бонусов после оплаты, доступны через 15 дней</small>}
                 </span>
                 <strong className="whitespace-nowrap">
-                  {money(item.unitPriceMinor, order.currency)}
+                  {money(item.cashPaidMinor ?? item.unitPriceMinor, order.currency)}
                 </strong>
               </div>
             ))}
@@ -71,14 +76,14 @@ export default async function ReceiptPage({
           </p>
           <Alert>
             <AlertDescription>
-              {order.status === "PAID"
-                ? "Тестовая оплата подтверждена. Деньги не списаны. Выдача eSIM появится на следующем этапе."
-                : "Тестовый заказ: реального списания и выдачи eSIM не будет."}
+              {order.status === 'DELIVERED' ? 'Тестовый профиль готов. Данные установки доступны по кнопке ниже.' : order.status === 'NEEDS_REVIEW' ? 'Выдача требует проверки. Сохраните страницу заказа.' : ['PAID', 'FULFILLING'].includes(order.status) ? 'Тестовая оплата подтверждена. Готовим тестовый профиль eSIM. Настоящие деньги не списаны.' : 'Тестовый заказ: настоящие деньги не списываются.'}
             </AlertDescription>
           </Alert>
+          {order.items.map(item => item.esim && !item.refundedAt ? <Button key={item.id} asChild><Link href={`/esims/${item.esim.id}`}>Открыть eSIM · {item.planName}</Link></Button> : null)}
           <ReceiptActions
             id={id}
             status={order.status}
+            canCancel={order.canCancel}
             enabled={paymentsAvailable()}
           />
         </CardContent>
@@ -98,6 +103,8 @@ export default async function ReceiptPage({
           {user ? "В личный кабинет" : "К тарифам"}
         </Link>
       </Button>
+      <SupportButton className="leto-button w-fit" orderId={id}>Вопрос по заказу</SupportButton>
+      <BuyerRefundClaimsPanel orderId={id} />
     </main>
   );
 }

@@ -7,10 +7,12 @@ export function ReceiptActions({
   id,
   status,
   enabled,
+  canCancel = false,
 }: {
   id: string;
   status: string;
   enabled: boolean;
+  canCancel?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -39,6 +41,19 @@ export function ReceiptActions({
       clearInterval(interval);
     };
   }, [enabled, status, id, router]);
+  useEffect(() => {
+    if (!['PAID', 'FULFILLING', 'NEEDS_REVIEW'].includes(status)) return;
+    let active = true;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/v1/orders/${id}/receipt`, { cache: 'no-store' });
+        if (!response.ok || !active) return;
+        const data = await response.json();
+        if (data.status !== status || data.items.some((item: { esim?: { id: string } | null }) => item.esim)) router.refresh();
+      } catch { /* Last known state remains visible. */ }
+    }, status === 'NEEDS_REVIEW' ? 10000 : 3000);
+    return () => { active = false; clearInterval(timer); };
+  }, [status, id, router]);
   async function perform(action: "payment" | "reconcile") {
     setBusy(true);
     setMessage("");
@@ -73,13 +88,13 @@ export function ReceiptActions({
     <div className="flex flex-col gap-4">
       {status === "PENDING_PAYMENT" && (
         <div className="flex flex-wrap gap-3">
-          <Button
+          <Button pending={busy}
             disabled={busy || !enabled}
             onClick={() => perform("payment")}
           >
             {busy ? "Проверяем…" : "Перейти к тестовой оплате"}
           </Button>
-          <Button
+          <Button pending={busy}
             variant="outline"
             disabled={busy || !enabled}
             onClick={() => perform("reconcile")}
@@ -88,6 +103,7 @@ export function ReceiptActions({
           </Button>
         </div>
       )}
+      {canCancel && <Button pending={busy} variant="outline" disabled={busy} onClick={async () => { setBusy(true); try { const response = await fetch(`/api/v1/orders/${id}/cancel`, { method: 'POST' }); if (response.ok) router.refresh(); else setMessage('Платёж уже начат. Сначала нужно проверить его статус.'); } catch { setMessage('Не удалось отменить заказ.'); } finally { setBusy(false); } }}>Отменить заказ без оплаты</Button>}
       {message && (
         <Alert>
           <AlertDescription role="status">{message}</AlertDescription>

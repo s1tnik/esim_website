@@ -19,7 +19,7 @@ export function checkOrigin(request: Request) {
     request.headers.get("sec-fetch-site") !== "cross-site"
   );
 }
-export async function readAuthJson(request: Request): Promise<unknown> {
+export async function readAuthJson(request: Request, maxBytes = 4096): Promise<unknown> {
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     return null;
   const reader = request.body?.getReader();
@@ -31,7 +31,7 @@ export async function readAuthJson(request: Request): Promise<unknown> {
       const { value, done } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > 4096) {
+      if (length > maxBytes) {
         await reader.cancel();
         return null;
       }
@@ -58,6 +58,11 @@ export function cookieOptions(expires: Date) {
 }
 export function authFailure(error: unknown) {
   if (error instanceof AuthError) {
+    if (error.kind === 'resend_cooldown') {
+      const response = jsonPrivate({ message: 'Повторный код можно отправить через минуту.' }, 429);
+      response.headers.set('Retry-After', '60');
+      return response;
+    }
     if (error.kind === "rate_limit") {
       const response = jsonPrivate(
         { message: "Слишком много попыток. Попробуйте через 10 минут." },
@@ -76,6 +81,9 @@ export function authFailure(error: unknown) {
         },
         403,
       );
+    if (error.kind === 'invalid_code') return jsonPrivate({ message: 'Код неверный, истёк или уже использован. Запросите новый.' }, 400);
+    if (error.kind === 'name_required') return jsonPrivate({ message: 'Укажите имя для регистрации.' }, 400);
+    if (error.kind === 'email_in_use') return jsonPrivate({ message: 'Этот адрес уже связан с другим профилем. Обратитесь в поддержку.' }, 409);
     return jsonPrivate(
       {
         message:

@@ -1,3 +1,6 @@
+import { checkoutPricing, couponCode, type PricingInput } from "./pricing";
+import { reservePoints } from "@/lib/loyalty/ledger";
+import { publicTariffDetails } from "@/lib/catalog/details";
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { BuyerAccess } from "./access";
@@ -5,12 +8,7 @@ import { orderAccessWhere } from "./access";
 import { normalizeEmail } from "@/lib/auth/crypto";
 import { CheckoutError } from "./errors";
 export { CheckoutError } from "./errors";
-export type CheckoutInput = {
-  planId: string;
-  priceId: string;
-  email: string;
-  key: string;
-};
+export type CheckoutInput = PricingInput & { key: string };
 export async function createOrder(
   db: PrismaClient,
   access: BuyerAccess,
@@ -20,7 +18,7 @@ export async function createOrder(
     throw new CheckoutError("unauthorized");
   const email = normalizeEmail(input.email);
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([input.planId, input.priceId, email]))
+    .update(JSON.stringify([input.planId, input.priceId, email, input.bonusPoints ?? 0, couponCode(input.couponCode), input.expectedTotalMinor ?? null]))
     .digest("hex");
   return db.$transaction(async (tx) => {
     // Shared per-checkout key lock: double clicks cannot create multiple orders.
@@ -50,50 +48,43 @@ export async function createOrder(
       })) >= 10
     )
       throw new CheckoutError("rate_limit");
-    if (access.userId) {
-      const user = await tx.user.findUniqueOrThrow({
-        where: { id: access.userId },
-        select: { email: true },
-      });
-      if (user.email !== email) throw new CheckoutError("conflict");
-    } else if (
-      !(await tx.guestSession.findFirst({
-        where: { id: access.guestSessionId, expiresAt: { gt: new Date() } },
-        select: { id: true },
-      }))
-    )
-      throw new CheckoutError("unauthorized");
-    const plan = await tx.plan.findUnique({
-      where: { id: input.planId },
-      include: {
-        prices: { where: { id: input.priceId, active: true, currency: "RUB" } },
-      },
-    });
-    if (
-      !plan ||
-      !plan.published ||
-      !plan.supplierActive ||
-      plan.scheduledActivation
-    )
-      throw new CheckoutError("not_available");
-    const price = plan.prices[0];
-    if (!price) throw new CheckoutError("price_changed");
+    const { plan, price, quote, coupon, buyerHash } = await checkoutPricing(tx, access, input);
+    const share = quote.lines[0];
     const row = await tx.order.create({
       data: {
         userId: access.userId,
         buyerEmail: email,
+        buyerEmailVerifiedAt: new Date(),
         guestSessionId: access.userId ? undefined : access.guestSessionId,
         checkoutKey: input.key,
         checkoutFingerprint: fingerprint,
-        totalMinor: price.amountMinor,
+        totalMinor: quote.cashMinor,
+        pricingSnapshot: { ...quote, couponCode: coupon?.code ?? null },
         currency: "RUB",
         items: {
           create: {
             planId: plan.id,
             position: 0,
             planName: plan.name,
+            tariffSnapshot: {
+              version: 1,
+              name: plan.name,
+              ...publicTariffDetails(plan),
+              durationDays: plan.durationDays,
+              dataAllowanceMb: plan.dataAllowanceMb?.toString() ?? null,
+              isDaily: plan.isDaily,
+              supplierTimeZone: plan.supplierTimeZone,
+              priceMinor: price.amountMinor,
+              currency: "RUB",
+              coverages: plan.coverages.map(c => ({ code: c.countryCode, name: c.country.nameRu, operators: c.operators })),
+            },
             supplierPlanId: plan.supplierPlanId,
+            supplier: plan.supplier,
             unitPriceMinor: price.amountMinor,
+            cashPaidMinor: share.cashMinor,
+            couponDiscountMinor: share.couponMinor,
+            bonusSpentPoints: share.spentPoints,
+            bonusEarnedPoints: share.earnedPoints,
             durationDays: plan.durationDays,
             dataAllowanceMb: plan.dataAllowanceMb,
             isDaily: plan.isDaily,
@@ -102,6 +93,9 @@ export async function createOrder(
       },
       select: { id: true },
     });
+    const item = await tx.orderItem.findFirstOrThrow({ where: { orderId: row.id } });
+    if (access.userId) await reservePoints(tx, access.userId, item.id, share.spentPoints);
+    if (coupon) await tx.couponUse.create({ data: { couponId: coupon.id, orderId: row.id, buyerHash } });
     return row;
   });
 }

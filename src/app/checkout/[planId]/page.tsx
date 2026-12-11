@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { catalogData } from "@/lib/catalog/server";
 import { currentUser } from "@/lib/auth/http";
+import { TariffDetails } from "@/components/site/tariff-details";
 import { rub } from "@/lib/catalog";
 import { CheckoutForm } from "@/components/checkout/checkout-form";
 import {
@@ -18,18 +19,24 @@ export const metadata = {
 };
 export default async function CheckoutPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ planId: string }>;
+  searchParams: Promise<{ country?: string | string[] }>;
 }) {
   const { planId } = await params;
   const [catalog, user] = await Promise.all([catalogData(), currentUser()]);
   const plan = catalog.items.find((p) => p.id === planId);
   if (catalog.mode !== "database" || !plan?.priceId || !plan.purchasable)
     notFound();
+  const query = await searchParams;
+  const requestedCountry = typeof query.country === 'string' ? query.country.toUpperCase() : '';
+  const returnCountry = plan.coverages?.some(c => c.code === requestedCountry) || plan.code === requestedCountry ? requestedCountry : plan.code;
+  const returnUrl = /^[A-Z]{2}$/.test(returnCountry) ? `/countries/${returnCountry.toLowerCase()}?plan=${encodeURIComponent(plan.id)}` : '/countries';
   return (
     <main className="shell min-h-[70vh] py-12">
       <Button asChild variant="link" className="px-0">
-        <Link href="/#catalog">← К тарифам</Link>
+        <Link href={returnUrl}>К выбору тарифа</Link>
       </Button>
       <h1 className="my-5 text-3xl tracking-tight md:text-4xl">
         Оформление заказа
@@ -43,16 +50,11 @@ export default async function CheckoutPage({
             <CardDescription>{plan.name}</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="text-muted-foreground">
-              {plan.gb !== null
-                ? `${plan.gb} ГБ${plan.isDaily ? " в день" : ""}`
-                : "Объём по условиям тарифа"}{" "}
-              · {plan.days} дней
-            </p>
+            <TariffDetails plan={plan} />
             <p className="text-3xl font-semibold">{rub(plan.price)}</p>
             <p className="text-sm leading-relaxed text-muted-foreground">
               Итоговая сумма будет сохранена в заказе. Следующий шаг — страница
-              заказа и переход к тестовой оплате ЮKassa.
+              заказа и переход к оплате.
             </p>
           </CardContent>
         </Card>

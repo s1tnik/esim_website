@@ -22,6 +22,8 @@ export async function buyerAccess() {
 export function checkoutFailure(error: unknown) {
   if (error instanceof CheckoutError) {
     const errors = {
+      promotion_invalid: [409, "Промокод недоступен для этого заказа. Проверьте условия или уберите его."],
+      email_unverified: [403, "Подтвердите почту кодом перед оформлением."],
       not_available: [409, "Тариф сейчас недоступен. Выберите другой."],
       price_changed: [
         409,

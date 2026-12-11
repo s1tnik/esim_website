@@ -1,0 +1,5 @@
+export const activeClaimStatuses = ['OPEN', 'IN_REVIEW', 'APPROVED'];
+export const claimCategories = { TECHNICAL: 'Проблема с работой eSIM', NOT_NEEDED: 'Поездка или планы изменились', WRONG_PLAN: 'Выбран неподходящий тариф', OTHER: 'Другая причина' };
+export const claimStatuses: Record<string, string> = { OPEN: 'Получена', IN_REVIEW: 'На рассмотрении', APPROVED: 'Одобрена · возврат ещё не подтверждён', REJECTED: 'Отказ', COMPLETED: 'Возврат подтверждён' };
+export const claimEvents: Record<string, string> = { REQUESTED: 'Заявка получена', REVIEW: 'Взята на рассмотрение', NOTE: 'Добавлена внутренняя заметка', APPROVE: 'Одобрена', REJECT: 'Отказ', REOPEN: 'Повторное рассмотрение', REFUND_QUEUED: 'Возврат передан в обработку', ZERO_CASH_COMPLETED: 'Позиция возвращена без банковской операции', REFUND_CONFIRMED: 'Банк подтвердил возврат', REFUND_CANCELED: 'Банковская операция отменена' };
+export function claimDate(value: string, timeZone: string) { return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)); }

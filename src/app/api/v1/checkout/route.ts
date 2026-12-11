@@ -1,25 +1,26 @@
+import { pricingFields } from "@/lib/checkout/input";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import { checkOrigin, jsonPrivate, readAuthJson } from "@/lib/auth/http";
 import { buyerAccess, checkoutFailure } from "@/lib/checkout/http";
 import { createOrder, CheckoutError } from "@/lib/checkout/orders";
-import { paymentConfig, PaymentError } from "@/lib/payments/config";
+import { PaymentError } from "@/lib/payments/config";
+import { paymentGateway } from "@/lib/payments/runtime";
 export async function POST(request: Request) {
   try {
     if (!checkOrigin(request))
       return jsonPrivate({ message: "Запрос отклонён." }, 403);
-    paymentConfig();
+    paymentGateway();
     if (process.env.CATALOG_MODE !== "database")
       throw new PaymentError("not_configured");
     const body = z
       .object({
-        planId: z.uuid(),
-        priceId: z.uuid(),
-        email: z.string().trim().email().max(254),
+        ...pricingFields,
         key: z.uuid(),
         compatible: z.literal(true),
       })
       .strict()
+      .refine(data => !(data.bonusPoints || data.couponCode?.trim()) || data.expectedTotalMinor !== undefined, { message: 'Сначала рассчитайте скидку.' })
       .safeParse(await readAuthJson(request));
     if (!body.success)
       return jsonPrivate(

@@ -14,7 +14,8 @@ async function main() {
   if (!latest)
     throw new Error("No local mail. Request a link on /login first.");
   const mail = JSON.parse(await readFile(`.local/mail/${latest}`, "utf8"));
-  console.log(`To: ${mail.to}\nExpires: ${mail.expiresAt}\n${mail.link}`);
+  if (mail.type === 'esim') { console.log(`To: ${mail.to}\nЛокальная запись доставки eSIM. Данные установки доступны после входа:\n${mail.link}`); return; }
+  console.log(`To: ${mail.to}\nExpires: ${mail.expiresAt}\n${mail.code ? `Код: ${mail.code}` : mail.link}`);
 }
 main().catch(() => {
   console.error(

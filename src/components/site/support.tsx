@@ -1,70 +1,55 @@
-"use client";
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Headphones, MessageCircle } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-export function SupportButton({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <button
-      className={className}
-      type="button"
-      onClick={() => window.dispatchEvent(new Event("leto-support"))}
-    >
-      {children}
-    </button>
-  );
-}
-export function SupportDialog() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const show = () => setOpen(true);
-    window.addEventListener("leto-support", show);
-    return () => window.removeEventListener("leto-support", show);
-  }, []);
-  return (
-    <>
-      <button
-        className="support-fab"
-        type="button"
-        aria-label="Открыть поддержку"
-        onClick={() => setOpen(true)}
-      >
-        <Headphones size={24} />
-      </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <Headphones className="text-foreground" size={32} />
-          <DialogTitle>Поддержка LETO eSIM</DialogTitle>
-          <DialogDescription>
-            Канал связи с оператором ещё не подключён. Пока можно посмотреть
-            инструкции или найти свой заказ в личном кабинете.
-          </DialogDescription>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild onClick={() => setOpen(false)}>
-              <Link href="/help/faq">Вопросы и ответы</Link>
-            </Button>
-            <Button asChild variant="outline" onClick={() => setOpen(false)}>
-              <Link href="/login">Найти заказ</Link>
-            </Button>
-          </div>
-          <p className="m-0 text-sm text-muted-foreground">
-            <MessageCircle size={16} className="mr-2 inline" />
-            Сообщения сейчас не отправляются.
-          </p>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
+'use client';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {usePathname} from 'next/navigation';
+import Link from 'next/link';
+import {Headphones,ArrowLeft,Send} from 'lucide-react';
+import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
+import {Button} from '@/components/ui/button';
+import type {ContentPayload} from '@/lib/content/schema';
+import type {BuyerSupportDetail} from '@/lib/support/read';
+import {defaultFaqCategory,supportCategories,supportStatuses,type SupportCategory} from '@/lib/support/constants';
+type Context={threadId?:string;orderId?:string;orderItemId?:string};
+type ThreadList={id:string;category:string;status:string;unread:number;updatedAt:string;orderId?:string|null;orderItemId?:string|null}[];
+export function SupportButton({children,className,...context}:{children:React.ReactNode;className?:string}&Context){return <button className={className} type="button" onClick={()=>window.dispatchEvent(new CustomEvent('leto-support',{detail:context}))}>{children}</button>;}
+async function request(url:string,data?:unknown){const response=await fetch(url,{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});const body=await response.json();if(!response.ok)throw Object.assign(new Error(body.message??'Не удалось загрузить поддержку.'),{status:response.status});return body;}
+export function SupportDialog({faq,enabled=false}:{faq:Extract<ContentPayload,{kind:'faq'}>;enabled?:boolean}){
+  const pathname=usePathname(),[open,setOpen]=useState(false),[verifying,setVerifying]=useState(false),[category,setCategory]=useState<SupportCategory|null>(null),[view,setView]=useState<'topics'|'questions'|'history'|'inbox'>('topics');
+  const [detail,setDetail]=useState<BuyerSupportDetail|null>(null),[threads,setThreads]=useState<ThreadList>([]),[context,setContext]=useState<Context>({}),[composer,setComposer]=useState(false),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(false),[pendingText,setPendingText]=useState('');
+  const [preview,setPreview]=useState<{question:string;answer:string;id:string}|null>(null),[previewReady,setPreviewReady]=useState(false);
+  const keys=useRef(new Map<string,{url:string;data:Record<string,unknown>}>()),session=useRef<Promise<void>|null>(null),openedContext=useRef<Context>({}),previewTimer=useRef<ReturnType<typeof setTimeout>|null>(null),detailId=useRef<string|null>(null);
+  const ensureSession=useCallback(async()=>{if(!session.current)session.current=request('/api/v1/support/session',{}).then(()=>{}).catch(error=>{session.current=null;throw error;});await session.current;},[]);
+  const loadList=useCallback(async()=>{const result=await request('/api/v1/support/threads');setThreads(result.threads);return result.threads as ThreadList;},[]);
+  const loadDetail=useCallback(async(id:string)=>{let result:BuyerSupportDetail;try{result=await request(`/api/v1/support/threads/${id}`) as BuyerSupportDetail;}catch(error){if(error&&typeof error==='object'&&'status'in error&&error.status===404&&detailId.current===id){detailId.current=null;setDetail(null);setView('inbox');}throw error;}if(detailId.current!==id)return;setDetail(current=>current?.id===id?{...result,messages:[...current.messages.filter(m=>m.seq<(result.messages[0]?.seq??0)),...result.messages]}:result);if(result.messages.length)void request(`/api/v1/support/threads/${id}`,{action:'read',through:result.messages.at(-1)!.seq}).catch(()=>{});return result;},[]);
+  const show=useCallback((selected:Context={})=>{openedContext.current=selected;setContext(selected);session.current=null;setVerifying(enabled);setOpen(true);setError('');if(selected.threadId){detailId.current=selected.threadId;setDetail(null);}else if(detailId.current)setView('history');},[enabled]);
+  useEffect(()=>{const handler=(event:Event)=>show((event as CustomEvent<Context>).detail??{});window.addEventListener('leto-support',handler);return()=>window.removeEventListener('leto-support',handler);},[show]);
+  useEffect(()=>{if(!open||!enabled)return;let active=true;void(async()=>{try{await ensureSession();const rows=await loadList();if(!active)return;const ctx=openedContext.current;const selected=ctx.threadId??(ctx.orderId?rows.find(row=>row.status!=='CLOSED'&&row.orderId===ctx.orderId&&(!ctx.orderItemId||row.orderItemId===ctx.orderItemId))?.id:(rows.some(row=>row.id===detailId.current)?detailId.current:rows.find(row=>row.status!=='CLOSED')?.id));if(selected){detailId.current=selected;const loaded=await loadDetail(selected);if(active&&loaded){setView('history');setComposer(loaded.status!=='SELF_SERVICE'&&loaded.status!=='CLOSED');}}else{detailId.current=null;setDetail(null);setView('topics');setComposer(false);}}catch(error){if(active)setError(error instanceof Error?error.message:'Поддержка недоступна.');}finally{if(active)setVerifying(false);}})();return()=>{active=false;};},[open,enabled,ensureSession,loadList,loadDetail]);
+  useEffect(()=>{if(!open||!enabled||!detail?.id)return;const id=detail.id;let active=true;const timer=setInterval(()=>{if(document.hidden)return;void loadDetail(id).then(()=>loadList()).catch(()=>{if(active)setError('Не удалось обновить сообщения. История сохранена; повторите обновление.');});},detail.pendingFaqUntil?750:5000);return()=>{active=false;clearInterval(timer);};},[open,enabled,detail?.id,detail?.pendingFaqUntil,loadDetail,loadList]);
+  useEffect(()=>{if(!enabled||pathname.startsWith('/admin'))return;const timer=setInterval(()=>{if(!document.hidden)void loadList().catch(()=>{});},20000);return()=>clearInterval(timer);},[enabled,pathname,loadList]);
+  useEffect(()=>()=>{if(previewTimer.current)clearTimeout(previewTimer.current);},[]);
+  async function send(fields:Record<string,unknown>,fresh=false){setBusy(true);setError('');const target=fresh?null:detail?.id;const fingerprint=JSON.stringify([fields.action==='message'?{text:fields.text}:fields,context,category??detail?.category??null]);if(!keys.current.has(fingerprint))keys.current.set(fingerprint,{url:target?`/api/v1/support/threads/${target}`:'/api/v1/support/threads',data:{...fields,...(!target?{category,...(context.orderId?{orderId:context.orderId}:{}),...(context.orderItemId?{orderItemId:context.orderItemId}:{})}:{}),requestKey:crypto.randomUUID()}});const pending=keys.current.get(fingerprint)!;try{await ensureSession();const result=await request(pending.url,pending.data);detailId.current=result.id;const loaded=await loadDetail(result.id);keys.current.delete(fingerprint);setView('history');setPendingText('');await loadList().catch(()=>{});return loaded;}catch(error){if(error&&typeof error==='object'&&'status'in error&&typeof error.status==='number'&&error.status<500)keys.current.delete(fingerprint);setError(error instanceof Error?error.message:'Отправка не подтверждена. Повторите попытку.');return null;}finally{setBusy(false);}}
+  async function pickFaq(id:string){const item=faq.items.find(i=>i.id===id);if(!item)return;setView('history');setPendingText(item.question);if(!enabled){setPreview({question:item.question,answer:item.answer.length>600?item.answer.slice(0,600)+'…':item.answer,id});setPreviewReady(false);if(previewTimer.current)clearTimeout(previewTimer.current);previewTimer.current=setTimeout(()=>{setPreviewReady(true);setPendingText('');},3000);return;}await send(detail&&detail.status!=='CLOSED'?{action:'faq',faqId:id}:{faqId:id},detail?.status==='CLOSED');}
+  async function submit(){if(!draft.trim()||busy)return;const submitted=draft;setPendingText(submitted);const loaded=await send(detail&&detail.status!=='CLOSED'?{action:'message',text:draft}:{text:draft},detail?.status==='CLOSED');if(loaded){setDraft(current=>current===submitted?'':current);setComposer(true);}}
+  async function earlier(){if(!detail?.earlierThan)return;try{const older=await request(`/api/v1/support/threads/${detail.id}?before=${detail.earlierThan}`) as BuyerSupportDetail;setDetail(current=>current?{...current,messages:[...older.messages,...current.messages],hasEarlier:older.hasEarlier,earlierThan:older.earlierThan}:current);}catch{setError('Не удалось загрузить предыдущие сообщения.');}}
+  const isStaff=pathname.startsWith('/admin'),questions=category?faq.items.filter(i=>(i.category??defaultFaqCategory(i.id))===category):[],closed=detail?.status==='CLOSED';
+  if(isStaff)return null;
+  return <><button className="support-fab" type="button" aria-label="Открыть поддержку" onClick={()=>show()}><Headphones size={24}/>{threads.reduce((sum,row)=>sum+row.unread,0)>0&&<span className="absolute -right-1 -top-1 rounded-full bg-foreground px-1 text-xs text-background">{threads.reduce((sum,row)=>sum+row.unread,0)}</span>}</button><Dialog open={open} onOpenChange={setOpen}><DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg sm:left-auto sm:right-6 sm:top-auto sm:bottom-6 sm:translate-x-0 sm:translate-y-0"><DialogTitle>Поддержка LETO eSIM</DialogTitle><DialogDescription>{enabled?'Готовые ответы FAQ и обращения сотрудникам. ИИ-помощник пока не подключён.':'Готовые ответы FAQ. Отправка обращений пока не подключена.'}</DialogDescription>
+    <div className="flex flex-wrap gap-2">{view!=='topics'&&<Button size="sm" variant="outline" onClick={()=>{setView('topics');setConfirm(false);}}><ArrowLeft size={14}/>Разделы FAQ</Button>}{enabled&&<Button size="sm" variant="outline" onClick={()=>{setView('inbox');void loadList().catch(()=>setError('Не удалось загрузить обращения.'));}}>Мои обращения</Button>}</div>
+    {verifying&&<p role="status">Проверяем доступ к переписке…</p>}{error&&<p role="alert" className="text-sm">{error}</p>}
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1" data-testid="support-content" hidden={verifying}>
+      {view==='topics'&&<div className="grid gap-2">{Object.entries(supportCategories).map(([id,label])=><Button key={id} variant="outline" onClick={()=>{setCategory(id as SupportCategory);setView('questions');}}>{label}</Button>)}</div>}
+      {view==='questions'&&<><h3 className="font-semibold">{category?supportCategories[category]:''}</h3>{questions.map(item=><Button pending={busy} key={item.id} className="h-auto w-full justify-start whitespace-normal text-left" disabled={busy} variant="outline" onClick={()=>void pickFaq(item.id)}>{item.question}</Button>)}<Button pending={busy} className="w-full" disabled={!enabled||busy} onClick={()=>{if(closed){setDetail(null);detailId.current=null;}setComposer(true);setView('history');}}>Другой вопрос</Button></>}
+      {view==='inbox'&&<>{threads.length===0&&<p>Обращений пока нет.</p>}{threads.map(thread=><button key={thread.id} className="block w-full rounded-lg border p-3 text-left" onClick={()=>{detailId.current=thread.id;void loadDetail(thread.id).then(result=>{if(result){setCategory(result.category as SupportCategory);setComposer(result.status!=='SELF_SERVICE'&&result.status!=='CLOSED');setView('history');}}).catch(()=>setError('Обращение недоступно.'));}}>{supportCategories[thread.category as SupportCategory]} · {supportStatuses[thread.status]}{thread.unread>0&&<strong className="block">Новых сообщений: {thread.unread}</strong>}</button>)}</>}
+      {view==='history'&&<>{detail&&<p className="text-sm">{supportStatuses[detail.status]}{detail.orderId?` · заказ ${detail.orderId.slice(0,8)}`:''}</p>}{detail?.hasEarlier&&<Button size="sm" variant="outline" onClick={()=>void earlier()}>Предыдущие сообщения</Button>}
+        <div role="log" aria-label="История поддержки" aria-live="polite" className="space-y-3">{detail?.messages.map(message=><article key={message.id} className={`rounded-lg p-3 ${message.sender==='BUYER'?'ml-5 bg-muted':'mr-5 border'}`}><p className="mb-1 text-xs text-muted-foreground">{message.sender==='BUYER'?'Вы · Отправлено':message.sender==='FAQ'?'Помощник LETO eSIM · FAQ':message.sender==='AGENT'?'Сотрудник LETO':'Статус обращения'}</p><p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>{message.link&&<Link className="text-sm underline" href={message.link}>Открыть полный ответ</Link>}</article>)}
+        {!enabled&&preview&&<><article className="rounded-lg bg-muted p-3 text-sm">{preview.question}</article>{previewReady?<article className="space-y-2 rounded-lg border p-3"><p className="whitespace-pre-wrap text-sm">{preview.answer}</p><Link className="text-sm underline" href={`/help/faq#${preview.id}`}>Открыть полный ответ</Link></article>:<p role="status">Помощник готовит ответ…</p>}</>}
+        {pendingText&&enabled&&<p role="status" className="whitespace-pre-wrap break-words text-sm">{pendingText} · {busy?'Отправляется…':'Отправка не подтверждена — повторите попытку.'}</p>}{detail?.pendingFaqUntil&&<p role="status">Помощник готовит ответ…</p>}
+        </div>
+        {enabled&&detail&&!closed&&!detail.pendingFaqUntil&&<div className="flex flex-wrap gap-2"><Button pending={busy} size="sm" variant="outline" disabled={busy||detail.helpful} onClick={()=>void send({action:'helpful'})}>{detail.helpful?'Спасибо за отзыв':'Помогло'}</Button><Button size="sm" variant="outline" onClick={()=>setComposer(true)}>Задать вопрос</Button></div>}
+        {enabled&&composer&&!closed&&<form className="space-y-2" onSubmit={event=>{event.preventDefault();void submit();}}><label htmlFor="support-message" className="text-sm">Ваш вопрос</label><textarea id="support-message" value={draft} onChange={event=>setDraft(event.target.value)} rows={3} maxLength={2000} required className="block w-full resize-none rounded-md border p-2 text-base"/><p className="text-xs text-muted-foreground">Не отправляйте пароли, данные карты и QR-коды. Ответ сотрудника появится здесь — ждать с открытым окном не обязательно.</p><Button pending={busy} type="submit" disabled={busy||!category&&!detail}><Send size={14}/>Отправить</Button>{detail?.status==='SELF_SERVICE'&&<Button pending={busy} type="button" className="ml-2" variant="outline" disabled={busy} onClick={()=>void send({action:'transfer'})}>Позвать сотрудника</Button>}</form>}
+        {enabled&&detail&&!closed&&detail.messages.some(m=>['FAQ','AGENT'].includes(m.sender))&&<Button size="sm" variant="ghost" onClick={()=>setConfirm(true)}>Закрыть обращение</Button>}
+        {confirm&&<section className="space-y-3 rounded-lg border p-3"><p>Решение найдено? Переписка будет удалена по правилам хранения LETO. Незавершённые выдача и возврат останутся в работе.</p><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setConfirm(false)}>Продолжить диалог</Button><Button pending={busy} disabled={busy} onClick={()=>void send({action:'close'}).then(result=>{if(result)setConfirm(false);})}>Да, закрыть</Button></div></section>}
+        {closed&&<Button variant="outline" onClick={()=>{setDetail(null);detailId.current=null;setComposer(false);setContext({});setView('topics');}}>Новое обращение</Button>}
+      </>}
+    </div>
+  </DialogContent></Dialog></>;
 }

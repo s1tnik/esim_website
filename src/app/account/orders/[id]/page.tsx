@@ -1,3 +1,5 @@
+import { SupportButton } from '@/components/site/support';
+import { BuyerRefundClaimsPanel } from '@/components/buyer-refund-claims';
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
@@ -54,12 +56,13 @@ export default async function OrderPage({
                   <h2 className="m-0 text-lg tracking-normal">
                     {item.planName}
                   </h2>
+                  {item.esim && !item.refundedAt && <Link className="block text-sm underline" href={`/esims/${item.esim.id}`}>Открыть eSIM</Link>}
                   <p className="mb-0 text-sm text-muted-foreground">
                     {item.durationDays} дней
                     {item.isDaily ? " · ежедневный пакет" : ""}
                   </p>
                 </div>
-                <strong>{money(item.unitPriceMinor, order.currency)}</strong>
+                <strong>{money(item.cashPaidMinor ?? item.unitPriceMinor, order.currency)}</strong>
               </article>
             ))}
           </div>
@@ -68,6 +71,8 @@ export default async function OrderPage({
           </p>
         </CardContent>
       </Card>
+      <SupportButton className="leto-button w-fit" orderId={id}>Вопрос по заказу</SupportButton>
+      <BuyerRefundClaimsPanel orderId={id} />
     </main>
   );
 }

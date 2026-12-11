@@ -32,7 +32,8 @@ test("registration by email, optional password, logout and password login", asyn
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/account");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Электронная почта").fill(email);
+  await page.getByRole("tab", { name: "По ссылке", exact: true }).click();
+  await page.getByLabel("Электронная почта", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Получить ссылку" }).click();
   await expect(page.getByRole("status")).toContainText("Письмо отправлено");
   expect(await db.user.findUnique({ where: { email } })).toBeNull();
@@ -40,6 +41,7 @@ test("registration by email, optional password, logout and password login", asyn
   await page.goto(mail.link);
   await expect(page.getByLabel("Ваша почта")).toHaveValue(email);
   expect(await db.user.findUnique({ where: { email } })).toBeNull();
+  await page.getByLabel("Ваше имя", { exact: true }).fill("Тестовый покупатель");
   await page
     .getByRole("button", { name: "Создать аккаунт", exact: true })
     .click();
@@ -76,7 +78,7 @@ test("registration by email, optional password, logout and password login", asyn
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.request.get("/api/v1/me")).status()).toBe(401);
   await page.getByRole("tab", { name: "С паролем" }).click();
-  await page.getByLabel("Электронная почта").fill(email);
+  await page.getByLabel("Электронная почта", { exact: true }).fill(email);
   await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
@@ -92,7 +94,8 @@ test("mobile form, styles, foreign origin rejection and private orders", async (
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
-  const input = page.getByLabel("Электронная почта");
+  await page.getByRole("tab", { name: "По ссылке", exact: true }).click();
+  const input = page.getByLabel("Электронная почта", { exact: true });
   await expect(input).toBeVisible();
   expect(
     await input.evaluate((el) => getComputedStyle(el).borderTopWidth),

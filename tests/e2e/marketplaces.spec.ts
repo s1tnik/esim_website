@@ -1,0 +1,64 @@
+import { test, expect } from '@playwright/test';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../src/generated/prisma/client';
+import { hashToken } from '../../src/lib/auth/crypto';
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.E2E_DATABASE_URL! }) });
+test.afterAll(async () => { await db.$disconnect(); });
+test('owner maps marketplace SKU as a draft and can correct it; support cannot access mappings', async ({ page, context, browser }) => {
+  test.setTimeout(120000);
+  const owner = await db.user.create({ data: { email: `${randomUUID()}@example.test`, role: 'ADMIN' } });
+  const token = randomBytes(32).toString('hex'); await db.session.create({ data: { userId: owner.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 600000) } });
+  await context.addCookies([{ name: 'esim_session', value: token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
+  const support = await db.user.create({ data: { email: `${randomUUID()}@example.test`, role: 'SUPPORT' } });
+  const st = randomBytes(32).toString('hex'); await db.session.create({ data: { userId: support.id, tokenHash: hashToken(st), expiresAt: new Date(Date.now() + 600000) } });
+  const other = await browser.newContext();
+  try {
+    await other.addCookies([{ name: 'esim_session', value: st, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
+    expect((await other.request.get('http://localhost:3100/api/admin/marketplaces')).status()).toBe(404);
+    expect((await other.request.post('http://localhost:3100/api/admin/marketplaces', { headers: { Origin: 'http://localhost:3100' }, data: {} })).status()).toBe(404);
+    const plan = await db.plan.create({ data: { supplierPlanId: randomUUID(), name: 'Пакет США для маркетплейса', durationDays: 7 } });
+    const sku = `USA-${randomUUID()}`;
+    await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/admin/marketplaces');
+    await page.getByLabel('Идентификатор магазина').fill('12345'); await page.getByLabel('Артикул на маркетплейсе').fill(sku); await page.getByLabel('ID тарифа LETO').fill(plan.id);
+    await page.getByRole('button', { name: 'Сохранить привязку' }).click(); await expect(page.getByRole('region', { name: 'Привязки тарифов' }).getByRole('status')).toContainText('Привязка сохранена');
+    const row = await db.marketplaceOffer.findFirstOrThrow({ where: { externalOfferId: sku } }); expect(row.enabled).toBe(false);
+    expect((await page.request.post('/api/admin/marketplaces', { headers: { Origin: 'https://foreign.example' }, data: {} })).status()).toBe(403);
+    await page.getByRole('button', { name: 'Сохранить привязку' }).click(); await expect(page.getByRole('region', { name: 'Привязки тарифов' }).getByRole('status')).toContainText('Привязка сохранена'); expect(await db.marketplaceOffer.count({ where: { externalOfferId: sku } })).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Удалить черновик' }).click(); await expect(page.getByRole('region', { name: 'Привязки тарифов' }).getByRole('status')).toContainText('Черновик удалён'); expect(await db.marketplaceOffer.count({ where: { externalOfferId: sku } })).toBe(0);
+  } finally { await other.close(); }
+});
+
+import { provisionMockMarketUnit, deliverMockMarketOrder } from '../../src/lib/marketplaces/mock-worker';
+import { LocalMarketGateway } from '../../src/lib/marketplaces/mock-gateway';
+import { CredentialVault } from '../../src/lib/fulfillment/credentials';
+test('owner simulates a two-unit market order through separate provisioning, sending and delivery confirmation', async ({ page, context }) => {
+  test.setTimeout(120000);
+  process.env.MARKETPLACE_MODE = 'mock'; process.env.APP_URL = 'http://localhost:3100';
+  const owner = await db.user.create({ data: { email: `${randomUUID()}@example.test`, role: 'ADMIN' } }), token = randomBytes(32).toString('hex');
+  await db.session.create({ data: { userId: owner.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 600000) } });
+  await context.addCookies([{ name: 'esim_session', value: token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
+  const plan = await db.plan.create({ data: { supplierPlanId: randomUUID(), name: 'Симуляция пакета для поездки', durationDays: 7 } });
+  const offer = await db.marketplaceOffer.create({ data: { channel: 'YANDEX_MARKET', channelAccountId: '12345', externalOfferId: randomUUID(), planId: plan.id } });
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/admin/marketplaces');
+  const panel = page.getByRole('region', { name: 'Симулятор заказа Маркета' });
+  await panel.getByLabel('Товар для симуляции').selectOption(offer.id);
+  await panel.getByRole('button', { name: 'Создать тестовый заказ', exact: true }).click();
+  await expect(panel.getByRole('status')).toContainText('Тестовый заказ создан');
+  const order = await db.order.findFirstOrThrow({ where: { channelAccountId: 'mock-yandex:12345' }, orderBy: { createdAt: 'desc' }, include: { items: true } }); expect(order.items.length).toBe(2);
+  await panel.getByRole('button', { name: 'Создать тестовый заказ', exact: true }).click(); await expect(panel.getByRole('status')).toContainText('Тестовый заказ создан');
+  expect(await db.order.count({ where: { channelAccountId: order.channelAccountId, externalOrderId: order.externalOrderId } })).toBe(1);
+  const vault = new CredentialVault({ v1: Buffer.alloc(32, 7) }, 'v1');
+  for (const item of order.items) await provisionMockMarketUnit(db, vault, item.id);
+  const gateway = new LocalMarketGateway(db); await deliverMockMarketOrder(db, vault, gateway, order.id);
+  const card = panel.getByTestId(`mock-market-${order.id}`); await expect(card).toContainText('SENT'); await expect(card).toContainText('FULFILLING');
+  await db.outbox.updateMany({ where: { topic: 'marketplace.deliver.mock', aggregateId: order.id }, data: { availableAt: new Date(0) } });
+  await deliverMockMarketOrder(db, vault, gateway, order.id); await expect(card).toContainText('DELIVERED'); await expect(card).toContainText('CONFIRMED');
+  expect(await db.esim.count({ where: { orderItem: { orderId: order.id } } })).toBe(2); expect(await db.bonusLot.count({ where: { orderItem: { orderId: order.id } } })).toBe(0);
+  const response = await (await page.request.get('/api/admin/marketplaces/simulation')).text(); expect(response).not.toContain('LPA:'); expect(response).not.toContain('credentialsEncrypted');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const key = randomUUID(), payload = { offerId: offer.id, quantity: 1, key };
+  const requests = await Promise.all([page.request.post('/api/admin/marketplaces/simulation', { headers: { Origin: 'http://localhost:3100' }, data: payload }), page.request.post('/api/admin/marketplaces/simulation', { headers: { Origin: 'http://localhost:3100' }, data: payload })]);
+  expect(requests.map(row => row.status())).toEqual([201, 201]); expect((await requests[0].json()).id).toBe((await requests[1].json()).id);
+});

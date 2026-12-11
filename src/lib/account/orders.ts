@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-// Explicit allowlist: no supplier costs, credentials or profile identifiers in buyer responses.
+// Explicit allowlist: no supplier costs, credentials or supplier device identifiers in buyer responses.
 export const orderSelect = {
   id: true,
   status: true,
@@ -10,11 +10,15 @@ export const orderSelect = {
     orderBy: { position: "asc" as const },
     select: {
       id: true,
+      esim: { select: { id: true } },
+      refundedAt: true,
+      refundItems: { select: { status: true, refund: { select: { status: true } } } },
       planName: true,
       durationDays: true,
       dataAllowanceMb: true,
       isDaily: true,
       unitPriceMinor: true,
+      cashPaidMinor: true, couponDiscountMinor: true, bonusSpentPoints: true, bonusEarnedPoints: true,
     },
   },
 } as const;
@@ -26,8 +30,11 @@ export function serializeOrder(row: Awaited<ReturnType<typeof ownedOrderRow>>) {
     totalMinor: row.totalMinor,
     currency: row.currency,
     createdAt: row.createdAt.toISOString(),
-    items: row.items.map((item) => ({
+    items: row.items.map(({ refundItems, ...item }) => ({
       ...item,
+      esim: refundItems.some(row => row.status === 'RESERVED') || item.refundedAt ? null : item.esim,
+      refundStatus: refundItems.find(row => row.status === 'RESERVED')?.refund.status ?? (item.refundedAt ? 'SUCCEEDED' : null),
+      refundedAt: item.refundedAt?.toISOString() ?? null,
       dataAllowanceMb: item.dataAllowanceMb?.toString() ?? null,
     })),
   };

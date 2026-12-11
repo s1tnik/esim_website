@@ -21,16 +21,17 @@ export type PaymentConfig = {
   testMode: true;
   paymentMode: "full_payment" | "full_prepayment";
 };
-export function paymentConfig(): PaymentConfig {
-  // Real-money charging remains unavailable until fulfillment and fiscal settings are validated.
+export function paymentConfig(env: Record<string, string | undefined> = process.env): PaymentConfig {
+  // Legacy adapter is opt-in for existing tests only. Ozon cannot silently fall back to YooKassa.
   if (
-    process.env.PAYMENTS_MODE !== "test" ||
-    !process.env.YOOKASSA_SHOP_ID ||
-    !process.env.YOOKASSA_SECRET_KEY?.startsWith("test_") ||
-    !process.env.APP_URL
+    env.PAYMENT_PROVIDER !== "yookassa-test" ||
+    env.PAYMENTS_MODE !== "test" ||
+    !env.YOOKASSA_SHOP_ID ||
+    !env.YOOKASSA_SECRET_KEY?.startsWith("test_") ||
+    !env.APP_URL
   )
     throw new PaymentError("not_configured");
-  const app = new URL(process.env.APP_URL);
+  const app = new URL(env.APP_URL);
   if (
     app.username ||
     app.password ||
@@ -40,14 +41,14 @@ export function paymentConfig(): PaymentConfig {
     !["http:", "https:"].includes(app.protocol)
   )
     throw new PaymentError("not_configured");
-  if (process.env.NODE_ENV === "production" && app.protocol !== "https:")
+  if (env.NODE_ENV === "production" && app.protocol !== "https:")
     throw new PaymentError("not_configured");
   const apiBase =
-    process.env.YOOKASSA_TEST_API_URL ?? "https://api.yookassa.ru/v3/";
+    env.YOOKASSA_TEST_API_URL ?? "https://api.yookassa.ru/v3/";
   if (apiBase !== "https://api.yookassa.ru/v3/") {
     const mock = new URL(apiBase);
     if (
-      process.env.NODE_ENV === "production" ||
+      env.NODE_ENV === "production" ||
       !["localhost", "127.0.0.1", "[::1]"].includes(mock.hostname) ||
       mock.protocol !== "http:" ||
       mock.username ||
@@ -58,9 +59,9 @@ export function paymentConfig(): PaymentConfig {
     )
       throw new PaymentError("not_configured");
   }
-  const vatCode = Number(process.env.YOOKASSA_VAT_CODE);
-  const subject = process.env.YOOKASSA_PAYMENT_SUBJECT;
-  const paymentMode = process.env.YOOKASSA_PAYMENT_MODE;
+  const vatCode = Number(env.YOOKASSA_VAT_CODE);
+  const subject = env.YOOKASSA_PAYMENT_SUBJECT;
+  const paymentMode = env.YOOKASSA_PAYMENT_MODE;
   if (!["full_payment", "full_prepayment"].includes(paymentMode ?? ""))
     throw new PaymentError("not_configured");
   if (
@@ -71,8 +72,8 @@ export function paymentConfig(): PaymentConfig {
   )
     throw new PaymentError("not_configured");
   return {
-    shopId: process.env.YOOKASSA_SHOP_ID,
-    secret: process.env.YOOKASSA_SECRET_KEY,
+    shopId: env.YOOKASSA_SHOP_ID,
+    secret: env.YOOKASSA_SECRET_KEY,
     appOrigin: app.origin,
     apiBase,
     vatCode,

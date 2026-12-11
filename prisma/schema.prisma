@@ -58,16 +58,39 @@ enum JobStatus {
   FAILED
 }
 
+enum EmailCodePurpose {
+  LOGIN
+  CHECKOUT
+  EMAIL_OLD
+  EMAIL_NEW
+}
+
 model User {
+  supplierCatalogSyncs SupplierCatalogSync[]
+  supplierCostReviews SupplierCostReview[]
+  supportThreads SupportThread[] @relation("SupportBuyer")
+  supportAssigned SupportThread[] @relation("SupportAgent")
+  supportActions SupportAction[]
+
+  refundClaimsCreated RefundClaim[] @relation("ClaimCreator")
+  refundClaimEvents RefundClaimEvent[] @relation("ClaimEventActor")
+  supplierLedgerEntries SupplierLedgerEntry[]
+  contentActions ContentAction[]
   id          String    @id @default(uuid()) @db.Uuid
   email       String    @unique @db.VarChar(320)
   role        Role      @default(BUYER)
+  name        String?   @db.VarChar(100)
+  marketingSubscribed Boolean @default(false)
+  marketingConsentAt DateTime? @db.Timestamptz(3)
+  marketingConsentVersion String? @db.VarChar(64)
   passwordHash String?  @db.VarChar(256)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
   sessions    Session[]
   orders      Order[]
   auditLogs   AuditLog[]
+  consentEvents ConsentEvent[]
+  refundsCreated Refund[]
 }
 
 model Session {
@@ -84,11 +107,26 @@ model Session {
 }
 
 model Plan {
+  supplierName String? @db.VarChar(500)
+  supplierSnapshot Json?
+  costRevision Int @default(0)
+  costReviewedRevision Int @default(0)
+  costChanges SupplierCostChange[]
+  costReviews SupplierCostReview[]
   id                   String    @id @default(uuid()) @db.Uuid
   supplier             String    @default("tsim") @db.VarChar(32)
+  letoCode             String?   @unique @db.VarChar(64)
   supplierPlanId       String    @db.VarChar(128)
   name                 String    @db.VarChar(500)
   durationDays         Int
+  description          String?   @db.VarChar(1000)
+  unlimited            Boolean   @default(false)
+  networkTypes         String[]  @default([])
+  hotspotAllowed       Boolean?
+  activationWindowDays Int?
+  highSpeedDailyMb     Decimal?  @db.Decimal(18, 3)
+  throttledSpeedValue  Decimal?  @db.Decimal(18, 3)
+  throttledSpeedUnit   String?   @db.VarChar(16)
   dataAllowanceMb      Decimal?  @db.Decimal(18, 3)
   isDaily              Boolean   @default(false)
   canQueryUsage        Boolean   @default(false)
@@ -97,8 +135,8 @@ model Plan {
   supplierTimeZone     String?   @db.VarChar(64)
   supplierActive       Boolean   @default(false)
   published            Boolean   @default(false)
-  costAmount           Decimal   @db.Decimal(18, 6)
-  costCurrency         String    @db.Char(3)
+  costAmount           Decimal?  @db.Decimal(18, 6)
+  costCurrency         String?   @db.Char(3)
   lastSyncedAt         DateTime? @db.Timestamptz(3)
   createdAt            DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
@@ -143,8 +181,13 @@ model Price {
 }
 
 model Order {
+  supportThreads SupportThread[]
+
+  refundTimeZone String? @db.VarChar(64)
+  refundClaims RefundClaim[]
   id                String       @id @default(uuid()) @db.Uuid
   userId            String?      @db.Uuid
+  buyerEmailVerifiedAt DateTime? @db.Timestamptz(3)
   buyerEmail        String?      @db.VarChar(320)
   guestSessionId    String?      @db.Uuid
   checkoutKey       String?      @unique @db.Uuid
@@ -155,6 +198,9 @@ model Order {
   status            OrderStatus  @default(PENDING_PAYMENT)
   currency          String       @default("RUB") @db.Char(3)
   totalMinor        Int
+  pricingSnapshot   Json?
+  expiresAt         DateTime @default(dbgenerated("(now() + interval '30 minutes')")) @db.Timestamptz(3)
+  couponUse         CouponUse?
   paidAt            DateTime?    @db.Timestamptz(3)
   createdAt         DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime     @updatedAt @db.Timestamptz(3)
@@ -162,6 +208,7 @@ model Order {
   guestSession      GuestSession? @relation(fields: [guestSessionId], references: [id], onDelete: Restrict)
   items             OrderItem[]
   payments          Payment[]
+  refunds           Refund[]
 
   @@unique([channel, channelAccountId, externalOrderId])
   @@index([guestSessionId])
@@ -172,15 +219,26 @@ model Order {
 
 // One row per purchased unit: quantity 3 = three rows and three independent fulfillments.
 model OrderItem {
+  refundClaim RefundClaim?
   id                 String    @id @default(uuid()) @db.Uuid
   orderId            String    @db.Uuid
   planId             String    @db.Uuid
   position           Int
   externalItemId     String?   @db.VarChar(128)
   unitIndex          Int       @default(0)
+  supplier          String @default("tsim") @db.VarChar(32)
+  refundedAt        DateTime? @db.Timestamptz(3)
+  tariffSnapshot Json?
   planName           String    @db.VarChar(500)
   supplierPlanId     String    @db.VarChar(128)
   unitPriceMinor     Int
+  cashPaidMinor      Int?
+  couponDiscountMinor Int @default(0)
+  bonusSpentPoints   Int @default(0)
+  bonusEarnedPoints  Int @default(0)
+  bonusLot           BonusLot?
+  bonusUses          BonusUse[]
+  refundItems        RefundItem[]
   durationDays       Int
   dataAllowanceMb    Decimal?  @db.Decimal(18, 3)
   isDaily            Boolean
@@ -209,6 +267,10 @@ model Payment {
   verifiedAt        DateTime?     @db.Timestamptz(3)
   testMode          Boolean       @default(true)
   requestBody       Json?
+  requestFormat     String? @db.VarChar(64)
+  intentSnapshot    Json?
+  refundedMinor     Int @default(0)
+  refunds           Refund[]
   createStartedAt   DateTime?     @db.Timestamptz(3)
   confirmationUrl   String?       @db.Text
   createdAt         DateTime      @default(now()) @db.Timestamptz(3)
@@ -221,6 +283,8 @@ model Payment {
 
 // UNKNOWN requires reconciliation; it must not be retried as a new purchase automatically.
 model SupplierOperation {
+  testMode Boolean?
+  ledgerEntries SupplierLedgerEntry[]
   id                String          @id @default(uuid()) @db.Uuid
   orderItemId       String          @unique @db.Uuid
   supplier          String          @default("tsim") @db.VarChar(32)
@@ -356,11 +420,494 @@ model AuthRateLimit {
 }
 
 model GuestSession {
+  supportThreads SupportThread[]
+
   id        String   @id @default(uuid()) @db.Uuid
   tokenHash String   @unique @db.Char(64)
+  verifiedEmail String? @db.VarChar(254)
+  emailVerifiedAt DateTime? @db.Timestamptz(3)
   expiresAt DateTime @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   orders    Order[]
 
   @@index([expiresAt])
+}
+
+model EmailCodeChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  email String @db.VarChar(254)
+  purpose EmailCodePurpose
+  binding String @db.VarChar(128)
+  codeHash String @db.Char(64)
+  attempts Int @default(0)
+  expiresAt DateTime @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  context Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([email, createdAt])
+  @@index([expiresAt])
+}
+model EmailProof {
+  id String @id @default(uuid()) @db.Uuid
+  tokenHash String @unique @db.Char(64)
+  email String @db.VarChar(254)
+  purpose EmailCodePurpose
+  binding String @db.VarChar(128)
+  context Json?
+  expiresAt DateTime @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([expiresAt])
+}
+model ConsentEvent {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  enabled Boolean
+  version String @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([userId, createdAt])
+}
+
+enum CatalogVersionStatus {
+  STAGED
+  PUBLISHED
+  ROLLED_BACK
+}
+model CatalogVersion {
+  id String @id @default(uuid()) @db.Uuid
+  status CatalogVersionStatus @default(STAGED)
+  actorId String @db.Uuid
+  filename String @db.VarChar(200)
+  checksum String @db.Char(64)
+  baseVersionId String? @db.Uuid
+  rows Json
+  undo Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  publishedAt DateTime? @db.Timestamptz(3)
+  @@index([status, publishedAt])
+}
+
+model BonusLot {
+  id String @id @default(uuid()) @db.Uuid
+  orderItemId String @unique @db.Uuid
+  amount Int
+  remaining Int
+  availableAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  frozenAt DateTime? @db.Timestamptz(3)
+  canceledAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  uses BonusUse[]
+  debt BonusDebt?
+  settlements BonusDebtSettlement[]
+  entries BonusEntry[]
+  @@index([availableAt, expiresAt])
+}
+model BonusUse {
+  id String @id @default(uuid()) @db.Uuid
+  lotId String @db.Uuid
+  orderItemId String @db.Uuid
+  amount Int
+  restored Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lot BonusLot @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  @@unique([lotId, orderItemId])
+  @@index([orderItemId])
+}
+model BonusDebt {
+  id String @id @default(uuid()) @db.Uuid
+  lotId String @unique @db.Uuid
+  owed Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lot BonusLot @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  settlements BonusDebtSettlement[]
+}
+model BonusDebtSettlement {
+  id String @id @default(uuid()) @db.Uuid
+  debtId String @db.Uuid
+  lotId String @db.Uuid
+  amount Int
+  restored Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  debt BonusDebt @relation(fields: [debtId], references: [id], onDelete: Restrict)
+  lot BonusLot @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  @@index([debtId, createdAt])
+  @@index([lotId])
+}
+model BonusEntry {
+  id String @id @default(uuid()) @db.Uuid
+  eventKey String @unique @db.VarChar(240)
+  lotId String @db.Uuid
+  kind String @db.VarChar(32)
+  points Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lot BonusLot @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  @@index([lotId, createdAt])
+}
+enum CouponType {
+  FIXED
+  PERCENT
+}
+enum CouponUseStatus {
+  RESERVED
+  CONSUMED
+  RELEASED
+}
+model Coupon {
+  id String @id @default(uuid()) @db.Uuid
+  code String @unique @db.VarChar(64)
+  type CouponType
+  value Int
+  enabled Boolean @default(false)
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  firstPurchase Boolean @default(false)
+  maxUses Int?
+  perBuyerLimit Int @default(1)
+  minSubtotalMinor Int @default(0)
+  planIds String[] @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  uses CouponUse[]
+}
+model CouponUse {
+  id String @id @default(uuid()) @db.Uuid
+  couponId String @db.Uuid
+  orderId String @unique @db.Uuid
+  buyerHash String @db.Char(64)
+  status CouponUseStatus @default(RESERVED)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  @@index([couponId, buyerHash, status])
+  @@index([buyerHash, status])
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  UNKNOWN
+  SUCCEEDED
+  CANCELED
+  NEEDS_REVIEW
+}
+enum RefundItemStatus {
+  RESERVED
+  REFUNDED
+  RELEASED
+}
+model Refund {
+  claims RefundClaim[] @relation("ClaimCurrentRefund")
+  claimHistory RefundClaimEvent[] @relation("ClaimRefundHistory")
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @db.Uuid
+  paymentId String @db.Uuid
+  actorId String @db.Uuid
+  requestKey String @unique @db.Uuid
+  fingerprint String @db.Char(64)
+  idempotencyKey String @unique @db.Uuid
+  provider String @db.VarChar(32)
+  providerAccountId String @db.VarChar(128)
+  providerRefundId String? @db.VarChar(128)
+  status RefundStatus @default(PENDING)
+  amountMinor Int
+  currency String @db.Char(3)
+  testMode Boolean
+  reason String @db.VarChar(500)
+  requestBody Json
+  requestFormat String @db.VarChar(64)
+  createStartedAt DateTime? @db.Timestamptz(3)
+  verifiedAt DateTime? @db.Timestamptz(3)
+  lastErrorCode String? @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  items RefundItem[]
+  @@unique([provider, providerAccountId, providerRefundId])
+  @@index([orderId, createdAt])
+  @@index([status, createdAt])
+}
+model RefundItem {
+  id String @id @default(uuid()) @db.Uuid
+  refundId String @db.Uuid
+  orderItemId String @db.Uuid
+  status RefundItemStatus @default(RESERVED)
+  cashMinor Int
+  restorePoints Int
+  cancelPoints Int
+  refund Refund @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  @@unique([refundId, orderItemId])
+  @@index([orderItemId, status])
+}
+
+model ContentDocument {
+  key String @id @db.VarChar(64)
+  revision Int @default(0)
+  draftVersionId String? @db.Uuid
+  publishedVersionId String? @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  draft ContentVersion? @relation("ContentDraft", fields: [draftVersionId], references: [id], onDelete: Restrict)
+  published ContentVersion? @relation("ContentPublished", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+  versions ContentVersion[] @relation("ContentVersions")
+  actions ContentAction[]
+}
+model ContentVersion {
+  id String @id @default(uuid()) @db.Uuid
+  documentKey String @db.VarChar(64)
+  number Int
+  payload Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  document ContentDocument @relation("ContentVersions", fields: [documentKey], references: [key], onDelete: Restrict)
+  drafts ContentDocument[] @relation("ContentDraft")
+  publications ContentDocument[] @relation("ContentPublished")
+  actions ContentAction[]
+  @@unique([documentKey, number])
+  @@index([documentKey, createdAt])
+}
+model ContentAction {
+  id String @id @default(uuid()) @db.Uuid
+  documentKey String @db.VarChar(64)
+  versionId String @db.Uuid
+  actorId String @db.Uuid
+  revision Int
+  type String @db.VarChar(16)
+  requestKey String @unique @db.Uuid
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  document ContentDocument @relation(fields: [documentKey], references: [key], onDelete: Restrict)
+  version ContentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([documentKey, revision])
+  @@index([documentKey, createdAt])
+}
+
+model SupplierLedgerAccount {
+  id String @id @default(uuid()) @db.Uuid
+  label String @db.VarChar(160)
+  supplier String @db.VarChar(32)
+  externalAccountId String @db.VarChar(128)
+  currency String @db.Char(3)
+  testMode Boolean
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  entries SupplierLedgerEntry[]
+  @@unique([supplier, externalAccountId, currency, testMode])
+}
+model SupplierLedgerEntry {
+  id String @id @default(uuid()) @db.Uuid
+  accountId String @db.Uuid
+  sequence Int
+  kind String @db.VarChar(24)
+  amountAtoms BigInt
+  rubCostMinor BigInt?
+  valuation String @db.VarChar(16)
+  basisAtoms BigInt?
+  basisRubMinor BigInt?
+  balanceAtoms BigInt
+  balanceRubMinor BigInt?
+  balanceQuality String @db.VarChar(16)
+  observedBalanceAtoms BigInt?
+  operationId String? @db.Uuid
+  originalPurchaseId String? @db.Uuid
+  recordedPlanId String? @db.VarChar(128)
+  expectedPlanId String? @db.VarChar(128)
+  packageMatches Boolean?
+  channel Channel?
+  reference String @db.VarChar(128)
+  reason String @db.VarChar(1000)
+  occurredAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  actorId String @db.Uuid
+  requestKey String @unique @db.Uuid
+  fingerprint String @db.Char(64)
+  account SupplierLedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  operation SupplierOperation? @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  originalPurchase SupplierLedgerEntry? @relation("SupplierCompensation", fields: [originalPurchaseId], references: [id], onDelete: Restrict)
+  compensations SupplierLedgerEntry[] @relation("SupplierCompensation")
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([accountId, sequence])
+  @@unique([accountId, reference])
+  @@index([accountId, occurredAt])
+  @@index([operationId, kind])
+  @@index([originalPurchaseId])
+}
+
+model RefundClaim {
+  id String @id @default(uuid()) @db.Uuid
+  orderId String @db.Uuid
+  orderItemId String @unique @db.Uuid
+  status String @default("OPEN") @db.VarChar(24)
+  category String @db.VarChar(24)
+  reason String @db.VarChar(2000)
+  source String @db.VarChar(16)
+  createdById String? @db.Uuid
+  firstContactAt DateTime @db.Timestamptz(3)
+  submitBefore DateTime @db.Timestamptz(3)
+  reviewBefore DateTime @db.Timestamptz(3)
+  timeZone String @db.VarChar(64)
+  cashMinor Int
+  currency String @db.Char(3)
+  revision Int @default(1)
+  publicDecision String? @db.VarChar(2000)
+  decidedAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  refundId String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  createdBy User? @relation("ClaimCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  refund Refund? @relation("ClaimCurrentRefund", fields: [refundId], references: [id], onDelete: Restrict)
+  events RefundClaimEvent[]
+  @@index([status, firstContactAt])
+  @@index([refundId])
+}
+model RefundClaimEvent {
+  id String @id @default(uuid()) @db.Uuid
+  claimId String @db.Uuid
+  revision Int
+  type String @db.VarChar(32)
+  actorId String? @db.Uuid
+  actorRole Role?
+  note String? @db.VarChar(2000)
+  publicMessage String? @db.VarChar(2000)
+  refundId String? @db.Uuid
+  requestKey String? @unique @db.Uuid
+  fingerprint String? @db.Char(64)
+  eventKey String @unique @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  claim RefundClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  actor User? @relation("ClaimEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  refund Refund? @relation("ClaimRefundHistory", fields: [refundId], references: [id], onDelete: Restrict)
+  @@unique([claimId, revision])
+}
+
+model SupportThread {
+  id String @id @default(uuid()) @db.Uuid
+  userId String? @db.Uuid
+  guestSessionId String? @db.Uuid
+  user User? @relation("SupportBuyer", fields: [userId], references: [id], onDelete: Restrict)
+  guestSession GuestSession? @relation(fields: [guestSessionId], references: [id], onDelete: Restrict)
+  orderId String? @db.Uuid
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderItemId String? @db.Uuid
+  category String @db.VarChar(24)
+  status String @default("SELF_SERVICE") @db.VarChar(24)
+  revision Int @default(1)
+  lastSeq Int @default(0)
+  buyerReadSeq Int @default(0)
+  agentReadSeq Int @default(0)
+  agentId String? @db.Uuid
+  agent User? @relation("SupportAgent", fields: [agentId], references: [id], onDelete: Restrict)
+  helpful Boolean @default(false)
+  actionPending Boolean @default(false)
+  retention String @default("NORMAL") @db.VarChar(16)
+  retentionReason String? @db.VarChar(1000)
+  retentionReviewAt DateTime? @db.Timestamptz(3)
+  waitingSince DateTime? @db.Timestamptz(3)
+  closedAt DateTime? @db.Timestamptz(3)
+  closedBy String? @db.VarChar(12)
+  purgeQueuedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  messages SupportMessage[]
+  actions SupportAction[]
+  @@index([userId, updatedAt])
+  @@index([guestSessionId, updatedAt])
+  @@index([status, updatedAt])
+  @@index([orderId])
+}
+model SupportMessage {
+  id String @id @default(uuid()) @db.Uuid
+  threadId String @db.Uuid
+  thread SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  seq Int
+  sender String @db.VarChar(16)
+  internal Boolean @default(false)
+  body String @db.VarChar(8000)
+  safeBody String? @db.VarChar(8000)
+  needsReview Boolean @default(false)
+  link String? @db.VarChar(200)
+  visibleAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([threadId, seq])
+}
+model SupportAction {
+  id String @id @default(uuid()) @db.Uuid
+  threadId String @db.Uuid
+  thread SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  actorId String? @db.Uuid
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action String @db.VarChar(32)
+  revision Int
+  requestKey String @unique @db.Uuid
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([threadId, revision])
+}
+model SupportSettings {
+  id String @id @default("main") @db.VarChar(16)
+  revision Int @default(1)
+  weekdays Int[] @default([])
+  exceptions Json @default("[]")
+  waitingDays Int @default(7)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+model SupportPurge {
+  requestKeys String[] @db.Uuid
+  id String @id @db.Uuid
+  closedAt DateTime @db.Timestamptz(3)
+  purgedAt DateTime @default(now()) @db.Timestamptz(3)
+  messageCount Int
+  helpful Boolean
+}
+
+
+model SupplierCatalogSync {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @db.Uuid
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  requestKey String @unique @db.Uuid
+  sourceAccountId String @db.VarChar(128)
+  status String @default("QUEUED") @db.VarChar(16)
+  total Int?
+  received Int @default(0)
+  pages Int @default(0)
+  attempts Int @default(0)
+  leaseToken String? @db.Uuid
+  lockedUntil DateTime? @db.Timestamptz(3)
+  failureCode String? @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  changes SupplierCostChange[]
+  @@index([status, createdAt])
+}
+model SupplierCostChange {
+  id String @id @default(uuid()) @db.Uuid
+  planId String @db.Uuid
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  syncId String? @db.Uuid
+  sync SupplierCatalogSync? @relation(fields: [syncId], references: [id], onDelete: Restrict)
+  revision Int
+  previousAmount Decimal? @db.Decimal(18,6)
+  previousCurrency String? @db.Char(3)
+  amount Decimal @db.Decimal(18,6)
+  currency String @db.Char(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([planId, revision])
+}
+model SupplierCostReview {
+  id String @id @default(uuid()) @db.Uuid
+  planId String @db.Uuid
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  revision Int
+  requestKey String @unique @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([planId, revision])
 }

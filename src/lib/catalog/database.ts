@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { publicTariffDetails } from "./details";
 import type { Plan } from "@/lib/catalog";
 export async function publicPlans(db: PrismaClient): Promise<Plan[]> {
   const rows = await db.plan.findMany({
@@ -10,6 +11,14 @@ export async function publicPlans(db: PrismaClient): Promise<Plan[]> {
     select: {
       id: true,
       name: true,
+      description: true,
+      unlimited: true,
+      networkTypes: true,
+      hotspotAllowed: true,
+      activationWindowDays: true,
+      highSpeedDailyMb: true,
+      throttledSpeedValue: true,
+      throttledSpeedUnit: true,
       durationDays: true,
       dataAllowanceMb: true,
       isDaily: true,
@@ -17,6 +26,7 @@ export async function publicPlans(db: PrismaClient): Promise<Plan[]> {
       coverages: {
         select: {
           country: { select: { code: true, nameRu: true, region: true } },
+          operators: true,
         },
         orderBy: { countryCode: "asc" },
       },
@@ -38,7 +48,10 @@ export async function publicPlans(db: PrismaClient): Promise<Plan[]> {
       : "🌍";
     return {
       id: row.id,
-      coverages: row.coverages.map(({ country }) => ({
+      ...publicTariffDetails(row),
+      operators: [...new Set(row.coverages.flatMap(c => c.operators))],
+      coverages: row.coverages.map(({ country, operators }) => ({
+        operators,
         code: country.code,
         name: country.nameRu,
         region: country.region,
@@ -49,7 +62,7 @@ export async function publicPlans(db: PrismaClient): Promise<Plan[]> {
       code,
       region: country?.region ?? "Другие",
       flag,
-      gb: row.dataAllowanceMb ? Number(row.dataAllowanceMb) / 1024 : null,
+      gb: row.dataAllowanceMb === null ? null : Number(row.dataAllowanceMb) / 1024,
       days: row.durationDays,
       price: row.prices[0].amountMinor / 100,
       priceId: row.prices[0].id,

@@ -1,0 +1,4 @@
+export const supportCategories = { ABOUT: 'Об eSIM', PAYMENT: 'Покупка и оплата', INSTALLATION: 'Установка и активация', USAGE: 'Использование', TROUBLE: 'Решение проблем', REFUND: 'Возврат' } as const;
+export type SupportCategory = keyof typeof supportCategories;
+export const supportStatuses: Record<string, string> = { SELF_SERVICE: 'Ответы FAQ', QUEUED: 'В очереди', IN_PROGRESS: 'В работе', WAITING_CUSTOMER: 'Ожидаем покупателя', CLOSED: 'Закрыто' };
+export const defaultFaqCategory = (id: string): SupportCategory => ({ 'what-is-esim': 'ABOUT', compatibility: 'ABOUT', 'main-sim': 'ABOUT', delivery: 'PAYMENT', payment: 'PAYMENT', installation: 'INSTALLATION', activation: 'INSTALLATION', connection: 'TROUBLE', traffic: 'USAGE', hotspot: 'USAGE', calls: 'USAGE', delete: 'USAGE', refund: 'REFUND' } as Record<string, SupportCategory>)[id] ?? 'ABOUT';

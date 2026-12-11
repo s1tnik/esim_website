@@ -1,3 +1,6 @@
+import { processFulfillment } from "../../src/lib/fulfillment/service";
+import { MockSupplier } from "../../src/lib/fulfillment/supplier";
+import { CredentialVault } from "../../src/lib/fulfillment/credentials";
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile, unlink, mkdir } from "node:fs/promises";
@@ -13,6 +16,7 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   page,
   browser,
 }) => {
+  test.setTimeout(90_000);
   const plan = await db.plan.create({
     data: {
       supplier: "demo",
@@ -35,6 +39,16 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   await page
     .getByRole("button", { name: "Оформить тестовый заказ", exact: true })
     .click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await db.order.count({ where: { buyerEmail: email } })).toBe(0);
+  let checkoutCode = '';
+  for (const name of await readdir('.local/mail')) {
+    const mail = JSON.parse(await readFile(`.local/mail/${name}`, 'utf8'));
+    if (mail.to === email && mail.code) { checkoutCode = mail.code; await unlink(`.local/mail/${name}`); }
+  }
+  expect(checkoutCode).toMatch(/^\d{6}$/);
+  await page.getByLabel('Код из письма', { exact: true }).fill(checkoutCode);
+  await page.getByRole('button', { name: 'Подтвердить код', exact: true }).click();
   await expect(page).toHaveURL(/\/orders\/[a-f0-9-]+$/);
   const orderId = new URL(page.url()).pathname.split("/").at(-1)!;
   await expect(page.getByText("Ожидает оплаты", { exact: true })).toBeVisible();
@@ -60,7 +74,7 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   await page
     .getByRole("button", { name: "Перейти к тестовой оплате", exact: true })
     .click();
-  await expect(page).toHaveURL(/127\.0\.0\.1:3101\/checkout/);
+  await expect(page).toHaveURL(/127\.0\.0\.1:3101\/checkout/, { timeout: 30_000 });
   await page
     .getByRole("button", { name: "Подтвердить тестовую оплату" })
     .click();
@@ -86,8 +100,21 @@ test("guest selects tariff, pays through gateway and claims the order after emai
       where: { orderItemId: { in: items.map((item) => item.id) } },
     }),
   ).toBe(0);
+  await processFulfillment(db, new MockSupplier(), new CredentialVault({ v1: Buffer.alloc(32, 7) }, 'v1'), items[0].id);
+  const esim = await db.esim.findUniqueOrThrow({ where: { orderItemId: items[0].id } });
+  expect((await page.request.get(`/api/v1/esims/${esim.id}`)).status()).toBe(200);
+  const strangerProfile = await browser.newContext();
+  expect((await strangerProfile.request.get(`http://localhost:3100/api/v1/esims/${esim.id}`)).status()).toBe(404);
+  expect((await strangerProfile.request.get(`http://localhost:3100/api/v1/esims/${esim.id}/qr`)).status()).toBe(404);
+  await strangerProfile.close();
+  await page.goto(`/esims/${esim.id}`);
+  await expect(page.getByText('Тестовая eSIM.', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Код для ручной установки')).toHaveValue(/mock\.invalid/);
+  const qr = await page.request.get(`/api/v1/esims/${esim.id}/qr`, { maxRetries: 1 });
+  expect(qr.status()).toBe(200); expect(qr.headers()['cache-control']).toContain('no-store');
   await page.goto("/login");
-  await page.getByLabel("Электронная почта").fill(email);
+  await page.getByRole("tab", { name: "По ссылке", exact: true }).click();
+  await page.getByLabel("Электронная почта", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Получить ссылку" }).click();
   await expect(page.getByRole("status")).toContainText("Письмо отправлено");
   let link = "";
@@ -101,6 +128,7 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   }
   expect(link).not.toBe("");
   await page.goto(link);
+  await page.getByLabel("Ваше имя", { exact: true }).fill("Тестовый покупатель");
   await page
     .getByRole("button", { name: "Создать аккаунт", exact: true })
     .click();
@@ -110,6 +138,7 @@ test("guest selects tariff, pays through gateway and claims the order after emai
     page.getByRole("link", { name: "Тестовый тариф Турция", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Выйти", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
   expect(
     (await page.request.get(`/api/v1/orders/${orderId}/receipt`)).status(),
   ).toBe(404);

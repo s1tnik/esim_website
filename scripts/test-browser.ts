@@ -22,9 +22,9 @@ async function main() {
     );
     execFileSync(
       process.execPath,
-      ["node_modules/@playwright/test/cli.js", "test"],
+      ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2).filter(arg => arg !== "--mock")],
       {
-        env: { ...process.env, E2E_DATABASE_URL: url.toString() },
+        env: { ...process.env, E2E_DATABASE_URL: url.toString(), E2E_PAYMENT_PROVIDER: process.argv.includes("--mock") ? "mock" : "yookassa-test" },
         stdio: "inherit",
       },
     );

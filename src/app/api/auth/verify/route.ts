@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     if (!checkOrigin(request))
       return jsonPrivate({ message: "Запрос отклонён." }, 403);
     const body = z
-      .object({ token: z.string().regex(/^[a-f0-9]{64}$/) })
+      .object({ token: z.string().regex(/^[a-f0-9]{64}$/), name: z.string().trim().min(1).max(100).optional(), marketing: z.boolean().optional() }).strict()
       .safeParse(await readAuthJson(request));
     if (!body.success)
       return jsonPrivate({ message: "Некорректная ссылка." }, 400);
@@ -23,6 +23,7 @@ export async function POST(request: Request) {
       getDb(),
       body.data.token,
       (await cookies()).get(SESSION_COOKIE)?.value,
+      { name: body.data.name, marketing: body.data.marketing, requireName: true },
     );
     const response = jsonPrivate({ user: session.user });
     response.cookies.set(

@@ -107,3 +107,11 @@ test("live-money mode is rejected even if credentials exist", () => {
     else process.env.PAYMENTS_MODE = original;
   }
 });
+
+
+test("Ozon selection never enables the legacy gateway even when old YooKassa keys remain", () => {
+  const env = { PAYMENT_PROVIDER: 'ozon', PAYMENTS_MODE: 'test', YOOKASSA_SHOP_ID: 'legacy-shop', YOOKASSA_SECRET_KEY: 'test_legacy', APP_URL: 'http://localhost:3000', YOOKASSA_VAT_CODE: '1', YOOKASSA_PAYMENT_SUBJECT: 'service', YOOKASSA_PAYMENT_MODE: 'full_payment' };
+  assert.throws(() => paymentConfig(env));
+  assert.equal(paymentConfig({ ...env, PAYMENT_PROVIDER: 'yookassa-test' }).shopId, 'legacy-shop');
+  assert.throws(() => paymentConfig({ ...env, PAYMENT_PROVIDER: undefined }));
+});

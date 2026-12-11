@@ -117,8 +117,8 @@ export function DestinationSearch({
             }
           }}
         />
-        <button className="find-button" type="submit" aria-label="Найти eSIM">
-          <span className="search-button-full">Найти eSIM</span>
+        <button className="find-button" type="submit" aria-label="Найти eSIM" aria-busy={loading || undefined} disabled={loading}>
+          {loading ? <LoaderCircle className="search-button-icon animate-spin" size={22} aria-hidden="true" /> : <Search className="search-button-icon" size={22} aria-hidden="true" />}<span className="search-button-full">Найти eSIM</span>
           <span className="search-button-short">Найти</span>
         </button>
       </form>

@@ -5,11 +5,11 @@ import { demoReviews } from "@/lib/site-content";
 export function Reviews() {
   const [paused, setPaused] = useState(false);
   return (
-    <section className="reviews-section">
+    <section className="reviews-section home-reviews">
       <div className="shell">
         <div className="section-heading">
           <div>
-            <h2>Впечатления после поездки</h2>
+            <h2>Отзывы покупателей после поездки</h2>
             <p>Примеры отзывов для макета — не отзывы реальных покупателей.</p>
           </div>
           <button

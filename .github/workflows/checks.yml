@@ -1,0 +1,43 @@
+name: Checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: postgresql://esim:esim_local_only@localhost:5432/esim
+      TEST_DATABASE_URL: postgresql://esim:esim_local_only@localhost:5432/postgres
+      APP_URL: http://localhost:3000
+      AUTH_MAIL_MODE: file
+      AUTH_CODE_SECRET: ci-only-code-secret-at-least-32-characters
+      CATALOG_MODE: demo
+      PAYMENTS_MODE: disabled
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run db:up
+      - run: npm run db:validate
+      - run: npm run db:migrate
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:tsim
+      - run: npm run test:db
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run test:e2e:mock
+      - run: npm run db:verify-backup
+      - run: npm run build
+      - if: always()
+        run: docker compose down

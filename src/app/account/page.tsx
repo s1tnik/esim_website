@@ -1,3 +1,5 @@
+import { loyaltyAccount } from "@/lib/loyalty/account";
+import { LoyaltyPanel } from "@/components/loyalty-panel";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -5,9 +7,11 @@ import { Smartphone, ShoppingBag, Settings, ArrowUpRight } from "lucide-react";
 import { getDb } from "@/lib/db/client";
 import { SESSION_COOKIE } from "@/lib/auth/http";
 import { sessionInfo } from "@/lib/auth/service";
+import { ownedEsims } from "@/lib/fulfillment/access";
 import { ownedOrders } from "@/lib/account/orders";
 import { dateLabel, money, orderStatuses } from "@/lib/account/status";
 import { LogoutButton } from "@/components/auth/logout-button";
+import { ProfileForm } from "@/components/auth/profile-form";
 import { PasswordForm } from "@/components/auth/password-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,12 +39,14 @@ export default async function Account() {
     (await cookies()).get(SESSION_COOKIE)?.value,
   );
   if (!session) redirect("/login");
-  const [orders, credentials] = await Promise.all([
+  const [orders, credentials, esims, loyalty] = await Promise.all([
     ownedOrders(db, session.user.id),
     db.user.findUniqueOrThrow({
       where: { id: session.user.id },
-      select: { passwordHash: true },
+      select: { passwordHash: true, name: true, marketingSubscribed: true },
     }),
+    ownedEsims(db, session.user.id),
+    loyaltyAccount(db, session.user.id),
   ]);
   return (
     <main className="shell min-h-[70vh] py-10 md:py-14">
@@ -54,10 +60,10 @@ export default async function Account() {
             {session.user.email}
           </p>
         </div>
-        <LogoutButton />
+        <div className="flex flex-wrap gap-3"><Button asChild variant="outline"><Link href="/account/support">Мои обращения</Link></Button><LogoutButton /></div>
       </div>
       <Tabs defaultValue="esims" className="gap-6">
-        <TabsList className="max-w-full">
+        <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger value="esims">
             <Smartphone />
             Мои eSIM
@@ -66,6 +72,7 @@ export default async function Account() {
             <ShoppingBag />
             Заказы
           </TabsTrigger>
+          <TabsTrigger value="loyalty">Бонусы</TabsTrigger>
           <TabsTrigger value="settings">
             <Settings />
             Настройки
@@ -80,7 +87,7 @@ export default async function Account() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex flex-col items-center rounded-xl bg-muted/40 px-5 py-12 text-center">
+              {esims.length > 0 ? <div className="grid gap-4 md:grid-cols-2">{esims.map(esim => <article key={esim.id} className="rounded-xl border border-border p-5"><h2 className="text-lg font-semibold">{esim.name}</h2><p className="text-sm text-muted-foreground">{esim.days} дней · Данные установки готовы</p><Button asChild><Link href={`/esims/${esim.id}`}>Открыть eSIM</Link></Button></article>)}</div> : <div className="flex flex-col items-center rounded-xl bg-muted/40 px-5 py-12 text-center">
                 <Smartphone className="mb-4 size-10 text-foreground" />
                 <h2 className="m-0 text-xl tracking-tight">
                   {orders.length
@@ -89,7 +96,7 @@ export default async function Account() {
                 </h2>
                 <p className="mb-6 max-w-md text-sm leading-relaxed text-muted-foreground">
                   {orders.length
-                    ? "Здесь появятся профили, QR-коды и остаток трафика после подключения сервиса выдачи."
+                    ? "Профиль появится после обработки оплаченного заказа. При задержке сохраните страницу заказа."
                     : "Выберите направление для следующей поездки. После запуска оплаты купленные eSIM появятся здесь."}
                 </p>
                 <Button asChild>
@@ -97,7 +104,7 @@ export default async function Account() {
                     Выбрать направление <ArrowUpRight />
                   </Link>
                 </Button>
-              </div>
+              </div>}
             </CardContent>
           </Card>
         </TabsContent>
@@ -153,7 +160,9 @@ export default async function Account() {
             </CardContent>
           </Card>
         </TabsContent>
+        <TabsContent value="loyalty"><LoyaltyPanel data={loyalty} /></TabsContent>
         <TabsContent value="settings">
+          <Card className="mb-6"><CardHeader><CardTitle>Данные профиля</CardTitle></CardHeader><CardContent><ProfileForm initialName={credentials.name} initialEmail={session.user.email} initialMarketing={credentials.marketingSubscribed} /></CardContent></Card>
           <Card>
             <CardHeader>
               <CardTitle className="text-xl">Вход и безопасность</CardTitle>

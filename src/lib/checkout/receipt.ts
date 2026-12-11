@@ -11,6 +11,7 @@ export async function receiptOrder(
     select: {
       ...orderSelect,
       buyerEmail: true,
+      _count: { select: { payments: true } },
       payments: {
         take: 1,
         orderBy: { createdAt: "desc" },
@@ -29,6 +30,7 @@ export async function receiptOrder(
     createdAt: serialized.createdAt,
     items: serialized.items,
     buyerEmail: row.buyerEmail,
+    canCancel: row.status === 'PENDING_PAYMENT' && row._count.payments === 0,
     testMode: row.payments[0]?.testMode ?? true,
   };
 }

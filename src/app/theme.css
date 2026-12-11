@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --background: #f7f8fb;
   --foreground: #0c102d;
   --card: #ffffff;
@@ -25,29 +26,6 @@
   --hero-surface: #edf2fb;
   --warm: #fff9df;
   --blue-soft: #edf3fe;
-}
-.dark {
-  --background: #0d1226;
-  --foreground: #f0f3fc;
-  --card: #171f36;
-  --card-foreground: #f0f3fc;
-  --popover: #1b243d;
-  --popover-foreground: #f0f3fc;
-  --primary: #ffd83d;
-  --primary-foreground: #0c102d;
-  --secondary: #25314c;
-  --secondary-foreground: #f0f3fc;
-  --muted: #202a42;
-  --muted-foreground: #b4bfd5;
-  --accent: #2c3958;
-  --accent-foreground: #f0f3fc;
-  --destructive: #ff9990;
-  --border: #34405d;
-  --input: #56617b;
-  --ring: #a4b8eb;
-  --hero-surface: #141e34;
-  --warm: #2b2930;
-  --blue-soft: #1c2943;
 }
 @custom-variant dark (&:is(.dark *));
 @theme inline {

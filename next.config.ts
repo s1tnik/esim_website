@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["exceljs"],
   async headers() {
     return [
       {
@@ -16,6 +17,9 @@ const nextConfig: NextConfig = {
         "/login",
         "/checkout/:path*",
         "/orders/:path*",
+        "/esims/:path*",
+        "/api/v1/esims/:path*",
+        "/api/admin/:path*",
       ].map((source) => ({
         source,
         headers: [

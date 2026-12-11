@@ -9,12 +9,20 @@ export type Plan = {
   price: number;
   priceId?: string;
   name?: string;
+  description?: string | null;
+  unlimited?: boolean;
+  networkTypes?: string[];
+  operators?: string[];
+  hotspotAllowed?: boolean | null;
+  activationWindowDays?: number | null;
+  highSpeedDailyGb?: number | null;
+  throttledSpeed?: { value: number; unit: string } | null;
   isDaily?: boolean;
   purchasable?: boolean;
-  coverages?: { code: string; name: string; region: string }[];
+  coverages?: { code: string; name: string; region: string; operators?: string[] }[];
 };
 // Illustrative fixtures only: not supplier inventory or a public offer.
-export const plans: Plan[] = [
+const basePlans: Plan[] = [
   {
     id: "demo-tr",
     country: "Турция",
@@ -96,6 +104,11 @@ export const plans: Plan[] = [
     price: 1090,
   },
 ];
+// Expanded fixtures exercise durations and category boundaries; no supplier inventory or checkout IDs.
+export const plans: Plan[] = basePlans.flatMap(country => [country,
+  ...[1, 7, 20].map(gb => ({ ...country, id: `${country.id}-7d-${gb}gb`, gb, days: 7, price: gb === 1 ? 390 : gb === 7 ? 790 : 1590, description: 'Пример пакета для макета', activationWindowDays: 90, networkTypes: ['4G/LTE', '5G'], hotspotAllowed: true })),
+  { ...country, id: `${country.id}-7d-unlimited`, gb: null, days: 7, price: 1990, unlimited: true, description: 'Пример безлимитного тарифа', highSpeedDailyGb: 2, throttledSpeed: { value: 512, unit: 'Kbps' }, activationWindowDays: 90, networkTypes: ['4G/LTE'], hotspotAllowed: false },
+]);
 export const rub = (value: number) =>
   new Intl.NumberFormat("ru-RU", {
     style: "currency",

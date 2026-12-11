@@ -1,0 +1,19 @@
+# Optional staging transfer optimization. Payload comes from a successfully built canonical image.
+# Refuses a base with a different package lock. Do not use for dependency upgrades.
+ARG BASE_IMAGE=leto:staging-20261210-01
+FROM ${BASE_IMAGE}
+USER root
+ARG DEPENDENCY_HASH
+ARG CANONICAL_BUILD_DIGEST
+LABEL leto.canonical-build=$CANONICAL_BUILD_DIGEST
+RUN test -s node_modules/.package-lock.json && node -e 'const fs=require("fs"),c=require("crypto"),p=require("./package.json"); const dependencies=Object.fromEntries(["dependencies","devDependencies","overrides"].map(k=>[k,p[k]??{}])); const hash=c.createHash("sha256").update(JSON.stringify(dependencies)).update(fs.readFileSync("node_modules/.package-lock.json")).digest("hex"); if(hash!==process.env.DEPENDENCY_HASH)process.exit(1)'
+WORKDIR /release
+RUN test -e /release/node_modules || ln -s /app/node_modules /release/node_modules
+COPY --chown=node:node .next ./.next
+COPY --chown=node:node src ./src
+COPY --chown=node:node scripts ./scripts
+COPY --chown=node:node prisma ./prisma
+COPY --chown=node:node public ./public
+COPY --chown=node:node package.json prisma.config.ts next.config.ts tsconfig.json ./
+RUN mkdir -p /app/support-private && chown node:node /app/support-private && chmod 700 /app/support-private
+USER node

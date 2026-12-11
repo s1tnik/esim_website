@@ -1,0 +1,53 @@
+import { test, expect } from '@playwright/test';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../src/generated/prisma/client';
+import { hashToken } from '../../src/lib/auth/crypto';
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.E2E_DATABASE_URL! }) });
+test.afterAll(async () => { await db.$disconnect(); });
+test('mobile compatibility search respects variants, regions, operator lock and unknown devices', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/help/compatibility');
+  await page.getByLabel('Модель телефона', { exact: true }).fill('айфон 13');
+  await page.getByRole('button', { name: 'Apple · iPhone 13', exact: true }).click();
+  await expect(page.getByLabel('Результат проверки')).toContainText('Уточните регион');
+  await page.getByLabel('Регион первоначальной продажи').selectOption('china');
+  await expect(page.getByLabel('Результат проверки')).toContainText('поддержка eSIM не заявлена');
+  await page.getByLabel('Регион первоначальной продажи').selectOption('other');
+  await page.getByLabel('Блокировка оператором').selectOption('unlocked');
+  await expect(page.getByLabel('Результат проверки')).toContainText('Модель есть в списке производителя');
+  await page.getByLabel('Блокировка оператором').selectOption('locked');
+  await expect(page.getByLabel('Результат проверки')).toContainText('Сначала снимите блокировку');
+  await page.getByLabel('Модель телефона', { exact: true }).fill('Galaxy S21 FE');
+  await expect(page.getByLabel('Результат проверки')).toHaveCount(0);
+  await expect(page.getByText('Модель не найдена в нашей базе.', { exact: false })).toBeVisible();
+  await page.getByLabel('Модель телефона', { exact: true }).fill('Pixel 3a');
+  await page.getByRole('button', { name: 'Google · Pixel 3a', exact: true }).click();
+  await page.getByLabel('Регион первоначальной продажи').selectOption('japan');
+  await expect(page.getByLabel('Результат проверки')).toContainText('поддержка eSIM не заявлена');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  expect(errors).toEqual([]);
+});
+test('owner edits and previews device conditions before publishing a version', async ({ page, context, browser }) => {
+  const owner = await db.user.create({ data: { email: `${randomUUID()}@example.test`, role: 'ADMIN' } }), token = randomBytes(32).toString('hex');
+  await db.session.create({ data: { userId: owner.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 600000) } });
+  await context.addCookies([{ name: 'esim_session', value: token, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
+  const guest = await browser.newContext();
+  try {
+    await page.goto('/admin/content');
+    await page.getByLabel('Страница для редактирования', { exact: true }).selectOption('compatibility');
+    await expect(page.getByRole('button', { name: 'Добавить группу устройств' })).toBeVisible();
+    const title = 'Устройства после проверки ' + randomUUID();
+    await page.getByLabel('Заголовок страницы', { exact: true }).fill(title);
+    await page.getByRole('button', { name: 'Сохранить черновик', exact: true }).click();
+    await expect(page.getByText('Черновик сохранён. Публичный текст не изменился.')).toBeVisible();
+    const visitor = await guest.newPage(); await visitor.goto('/help/compatibility');
+    await expect(visitor.getByRole('heading', { name: title, exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click();
+    await expect(page.getByLabel('Предпросмотр текста')).toContainText(title);
+    await page.getByRole('button', { name: 'Опубликовать черновик', exact: true }).click();
+    await expect(page.getByText('Редакция опубликована.', { exact: true })).toBeVisible();
+    await visitor.reload(); await expect(visitor.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  } finally { await guest.close(); }
+});

@@ -1,9 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, UserRound, Menu, ChevronDown } from "lucide-react";
+import { Search, UserRound, Menu, ChevronDown, Headphones } from "lucide-react";
 import { Logo } from "./logo";
-import { ThemeToggle } from "./theme-toggle";
 import { DestinationSearch } from "./destination-search";
 import {
   Dialog,
@@ -43,7 +42,7 @@ export function Header() {
         <div className="shell header-inner">
           <Logo />
           <nav className="desktop-nav" aria-label="Основная навигация">
-            <Link href="/countries">Страны и тарифы</Link>
+            <details><summary>Страны и тарифы <ChevronDown size={14} /></summary><div className="nav-dropdown" onClick={e => { const parent = e.currentTarget.closest('details'); if (parent) parent.open = false; }}><Link href="/#catalog">Популярные направления</Link><Link href="/countries">Все страны</Link></div></details>
             <details>
               <summary>
                 Как это работает <ChevronDown size={14} />
@@ -90,7 +89,7 @@ export function Header() {
             >
               <Search size={19} />
             </button>
-            <ThemeToggle />
+            <SupportButton className="header-icon header-telegram"><span className="sr-only">Чат поддержки</span><Headphones size={20} /></SupportButton>
             <Link href="/countries" className="choose-link">
               Выбрать тариф
             </Link>
@@ -122,17 +121,12 @@ export function Header() {
           <DialogTitle>LETO eSIM</DialogTitle>
           <DialogDescription>Всё для вашей поездки</DialogDescription>
           <nav className="mobile-nav" aria-label="Мобильная навигация">
-            <Link href="/countries" onClick={() => setMenu(false)}>
+            <a href="/countries">
               Страны и тарифы
-            </Link>
+            </a>
+            <a href="/account">Войти в личный кабинет</a>
             {[...how, ...help].map(([label, href]) => (
-              <Link
-                href={href}
-                key={`${label}-${href}`}
-                onClick={() => setMenu(false)}
-              >
-                {label}
-              </Link>
+              <a href={href} key={`${label}-${href}`}>{label}</a>
             ))}
             <div onClick={() => setMenu(false)}>
               <SupportButton className="nav-support">

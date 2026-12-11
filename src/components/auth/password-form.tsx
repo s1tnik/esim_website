@@ -117,7 +117,7 @@ export function PasswordForm({
               onChange={(e) => setConfirmation(e.target.value)}
             />
           </div>
-          <Button disabled={busy}>
+          <Button pending={busy} disabled={busy}>
             {busy
               ? "Сохраняем…"
               : hasPassword

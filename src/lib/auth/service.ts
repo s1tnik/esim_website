@@ -1,3 +1,4 @@
+import { CONSENT_VERSION } from "./consent";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   hashToken,
@@ -17,14 +18,18 @@ export class AuthError extends Error {
       | "invalid_link"
       | "invalid_credentials"
       | "reauth_required"
-      | "unauthorized",
+      | "unauthorized"
+      | "resend_cooldown"
+      | "invalid_code"
+      | "name_required"
+      | "email_in_use",
   ) {
     super(kind);
   }
 }
 const userFields = { id: true, email: true, role: true } as const;
 
-async function throttle(
+export async function throttle(
   db: PrismaClient,
   scope: string,
   email: string,
@@ -105,6 +110,7 @@ export async function verifyLogin(
   db: PrismaClient,
   token: string,
   previousSession?: string,
+  profile?: { name?: string; marketing?: boolean; requireName?: boolean },
 ) {
   if (!validToken(token)) throw new AuthError("invalid_link");
   const now = new Date();
@@ -124,12 +130,15 @@ export async function verifyLogin(
     const challenge = await tx.loginChallenge.findUniqueOrThrow({
       where: { tokenHash: hashToken(token) },
     });
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`registration:${challenge.email}`}, 0))`;
+    const existing = await tx.user.findUnique({ where: { email: challenge.email }, select: { id: true } });
+    if (!existing && profile?.requireName && (!profile.name?.trim() || profile.name.trim().length > 100)) throw new AuthError('name_required');
     const user = await tx.user.upsert({
-      where: { email: challenge.email },
-      update: {},
-      create: { email: challenge.email },
+      where: { email: challenge.email }, update: {},
+      create: { email: challenge.email, ...(profile?.requireName ? { name: profile.name!.trim(), marketingSubscribed: Boolean(profile.marketing), marketingConsentAt: new Date(), marketingConsentVersion: CONSENT_VERSION } : {}) },
       select: userFields,
     });
+    if (!existing && profile?.requireName) await tx.consentEvent.create({ data: { userId: user.id, enabled: Boolean(profile.marketing), version: CONSENT_VERSION } });
     await tx.order.updateMany({
       where: { channel: "WEBSITE", userId: null, buyerEmail: user.email },
       data: { userId: user.id, guestSessionId: null },

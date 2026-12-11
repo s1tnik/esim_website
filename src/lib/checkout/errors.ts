@@ -2,9 +2,9 @@ export class CheckoutError extends Error {
   constructor(
     public readonly kind:
       | "not_available"
-      | "price_changed"
+      | "price_changed" | "promotion_invalid"
       | "conflict"
-      | "unauthorized"
+      | "unauthorized" | "email_unverified"
       | "not_found"
       | "rate_limit",
   ) {

@@ -1,0 +1,57 @@
+# Single-VM staging. Secrets live on the server in /opt/leto/private (root-only).
+# Invoke from /opt/leto with sudo docker compose --env-file private/stack.env -f compose.yaml ...
+name: leto-staging
+x-app: &app
+  image: ${LETO_IMAGE:?Set a versioned LETO_IMAGE in private/stack.env}
+  env_file: [./private/app.env]
+  volumes:
+    - support_privacy:/app/support-private
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 45s
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+  depends_on:
+    db:
+      condition: service_healthy
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: '3'}
+services:
+  db:
+    image: postgres:18-alpine
+    env_file: [./private/postgres.env]
+    restart: unless-stopped
+    volumes: [postgres_data:/var/lib/postgresql]
+    # No published database port.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U leto -d leto']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  web:
+    <<: *app
+    ports: ['127.0.0.1:3000:3000']
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:3000/api/health/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+  worker:
+    <<: *app
+    command: ['npm', 'run', 'worker']
+  catalog-worker:
+    <<: *app
+    command: ['npm', 'run', 'tsim:worker']
+  migrate:
+    <<: *app
+    profiles: [tools]
+    restart: 'no'
+    command: ['npm', 'run', 'db:migrate']
+volumes:
+  postgres_data:
+  support_privacy:

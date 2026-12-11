@@ -1,7 +1,8 @@
 "use client";
+import { CodeLogin } from "./code-login";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Mail, LockKeyhole, LoaderCircle } from "lucide-react";
+import { ArrowRight, Mail, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,16 +72,18 @@ export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
       </CardHeader>
       <CardContent>
         <Tabs
-          defaultValue="link"
+          defaultValue="code"
           onValueChange={() => {
             setMessage("");
             setPassword("");
           }}
         >
-          <TabsList className="mb-5 grid w-full grid-cols-2">
+          <TabsList className="mb-5 grid w-full grid-cols-3">
+            <TabsTrigger value="code">По коду</TabsTrigger>
             <TabsTrigger value="link">По ссылке</TabsTrigger>
             <TabsTrigger value="password">С паролем</TabsTrigger>
           </TabsList>
+          <TabsContent value="code"><CodeLogin defaultEmail={defaultEmail} /></TabsContent>
           <TabsContent value="link">
             <form className="space-y-5" onSubmit={(e) => submit(e, "link")}>
               <div className="space-y-2">
@@ -97,8 +100,8 @@ export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
                   className="h-11"
                 />
               </div>
-              <Button className="h-11 w-full" disabled={busy}>
-                {busy ? <LoaderCircle className="animate-spin" /> : <Mail />}
+              <Button pending={busy} className="h-11 w-full" disabled={busy}>
+                <Mail />
                 Получить ссылку
               </Button>
               <p className="m-0 text-xs leading-relaxed text-muted-foreground">
@@ -135,12 +138,8 @@ export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
                   className="h-11"
                 />
               </div>
-              <Button className="h-11 w-full" disabled={busy}>
-                {busy ? (
-                  <LoaderCircle className="animate-spin" />
-                ) : (
-                  <LockKeyhole />
-                )}
+              <Button pending={busy} className="h-11 w-full" disabled={busy}>
+                <LockKeyhole />
                 Войти <ArrowRight />
               </Button>
               <p className="m-0 text-xs leading-relaxed text-muted-foreground">

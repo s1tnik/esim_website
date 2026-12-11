@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry initial LETO HTTPS provisioning during DNS propagation
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

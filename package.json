@@ -15,26 +15,38 @@
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy",
     "db:status": "prisma migrate status",
-    "test:db": "tsx --test tests/integration/*.test.ts",
+    "test:db": "node --conditions=react-server --import tsx --test tests/integration/*.test.ts",
     "db:verify-backup": "tsx scripts/verify-backup.ts",
     "auth:mail": "tsx scripts/read-dev-mail.ts",
     "test:e2e": "tsx scripts/test-browser.ts",
     "db:seed:demo": "tsx scripts/seed-demo-catalog.ts",
     "tsim:check": "node --conditions=react-server --import tsx scripts/check-tsim.ts",
-    "test:tsim": "node --conditions=react-server --import tsx --test tests/supplier/*.test.ts"
+    "tsim:check:vm": "node scripts/check-tsim-vm.mjs",
+    "tsim:import": "tsx scripts/import-tsim-catalog.ts",
+    "tsim:fetch:vm": "node scripts/fetch-tsim-catalog-vm.mjs",
+    "tsim:worker": "node --conditions=react-server --import tsx scripts/supplier-catalog-worker.ts",
+    "test:tsim": "node --conditions=react-server --import tsx --test tests/supplier/*.test.ts",
+    "worker": "node --conditions=react-server --import tsx scripts/worker.ts",
+    "worker:once": "npm run worker -- --once",
+    "test:e2e:mock": "tsx scripts/test-browser.ts --mock",
+    "yandex:check": "tsx scripts/check-yandex.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource-variable/noto-sans": "^5.3.1",
+    "@js-temporal/polyfill": "^0.5.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
     "fuse.js": "^7.5.0",
     "lucide-react": "^0.468.0",
     "next": "16.4.6",
     "nodemailer": "^10.6.0",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -48,6 +60,7 @@
     "@types/node": "^24.0.0",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "prisma": "7.10.1",
@@ -56,5 +69,13 @@
     "tw-animate-css": "^1.4.0",
     "typescript": "^5.9.3"
   },
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "cross-spawn": "^7.1.1",
+    "effect": "^3.22.1",
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
+  }
 }
