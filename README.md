@@ -2,7 +2,9 @@
 
 Next.js + TypeScript, App Router. Магазин eSIM со стендом https://esimleto.ru. Выбран интернет-эквайринг Ozon Pay (Ozon Банк для бизнеса); его адаптер ещё не подключён, приём платежей выключен. Старый адаптер ЮKassa используется только явным тестовым стендом.
 
-Оформление по HTML/PDF опубликовано выпуском 13: [перечень правок и проверок](docs/UI_LAYOUT_ALIGNMENT.md).
+Для продолжения разработки, в том числе в Codex Cloud: [передача контекста и рабочий процесс](docs/CODEX_HANDOFF.md). Начать с корневого AGENTS.md.
+
+Итоговые UI-правки опубликованы выпуском 15: [результат и сравнения с макетами](docs/CUSTOMER_FINAL_CORRECTIONS.md). Исходные HTML доступны в [docs/design-sources](docs/design-sources/README.md). Предыдущая сверка HTML/PDF — [UI_LAYOUT_ALIGNMENT.md](docs/UI_LAYOUT_ALIGNMENT.md).
 
 Опубликованные правки, результаты проверок и оставшиеся пункты: [текущий прогресс](docs/IMPLEMENTATION_PROGRESS.md).
 
