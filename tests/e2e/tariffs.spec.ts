@@ -35,7 +35,7 @@ test('tariff selection keeps duration, amount and conditions consistent across m
   await expect(choice.getByRole('radio')).toHaveCount(4);
   await expect(choice.getByRole('radio').first()).toBeChecked();
   await choice.locator('label.tariff-option').filter({ hasText: '7 ГБ' }).click();
-  await expect(summary.locator('.tariff-total')).toContainText('990');
+  await expect(summary.getByLabel('Предварительный расчёт')).toContainText('990');
   await summary.getByRole('button', { name: 'Проверить совместимость' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -46,11 +46,14 @@ test('tariff selection keeps duration, amount and conditions consistent across m
   await page.getByLabel('На сколько дней нужен интернет?').selectOption('30');
   await expect(choice.getByRole('radio')).toHaveCount(1);
   await expect(choice.getByRole('radio')).toBeChecked();
-  await expect(summary.locator('.tariff-total')).toContainText('2 500');
-  await summary.getByRole('link', { name: 'Перейти к оформлению' }).click();
-  await expect(page).toHaveURL(new RegExp(`/checkout/${ids[4]}\\?country=eg$`));
-  await page.getByRole('link', { name: 'К выбору тарифа' }).click();
-  await expect(page.getByLabel('На сколько дней нужен интернет?')).toHaveValue('30');
+  await expect(summary.getByLabel('Предварительный расчёт')).toContainText('2 500');
+  await choice.getByLabel('Email для заказа').fill('traveller+trip@example.test');
+  expect(await choice.getByLabel('Email для заказа').evaluate((input:HTMLInputElement)=>Boolean(input.form))).toBe(true);
+  await summary.getByLabel('Промокод',{exact:true}).fill('EXAMPLE');
+  await summary.getByRole('button',{name:'Проверить совместимость'}).click();await page.keyboard.press('Escape');
+  await expect(choice.getByLabel('Email для заказа')).toHaveValue('traveller+trip@example.test');
+  await expect(summary.getByLabel('Промокод',{exact:true})).toHaveValue('EXAMPLE');
+  await expect(page).toHaveURL(new RegExp(`/countries/eg\\?plan=${ids[4]}$`));
   await page.reload();
   await expect(page.getByLabel('На сколько дней нужен интернет?')).toHaveValue('30');
   for (const width of [360, 430, 1440]) {

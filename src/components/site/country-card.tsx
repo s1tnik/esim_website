@@ -1,3 +1,4 @@
+import {CountryFlag} from './country-flag';
 import Link from "next/link";
 import { Layers } from "lucide-react";
 import { rub } from "@/lib/catalog";
@@ -14,7 +15,7 @@ export function CountryCard({ country }: { country: Destination }) {
       </span>
       <h3>{country.name}</h3>
       <span className="country-flag" aria-hidden="true">
-        {country.flag}
+        <CountryFlag code={country.code}/>
       </span>
       <span className="country-price">
         от <b>{rub(country.minPrice)}</b>

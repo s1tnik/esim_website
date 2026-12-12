@@ -17,7 +17,7 @@ test('owner previews and publishes an information page with the right route/titl
     await page.getByLabel('Страница для редактирования').selectOption('about');
     await page.getByLabel('Текст страницы', { exact: true }).fill(text); await page.getByLabel('Заголовок страницы', { exact: true }).fill(title);
     await expect(page.getByRole('link', { name: 'Открыть опубликованную страницу' })).toHaveAttribute('href', '/info/about');
-    await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click(); await expect(page.getByRole('region', { name: 'Предпросмотр текста' })).toContainText(marker);
+    await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click(); await expect(page.getByRole('region', { name: 'Предпросмотр текста' })).toContainText(marker); await page.getByRole('dialog', { name: 'Предпросмотр', exact: true }).getByRole('button', { name: 'Вернуться к редактированию', exact: true }).click();
     await page.getByRole('button', { name: 'Сохранить черновик', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Черновик сохранён');
     expect(await (await guest.request.get('http://localhost:3100/info/about')).text()).not.toContain(marker);
     expect((await guest.request.get('http://localhost:3100/api/admin/content?key=about')).status()).toBe(404);
@@ -29,7 +29,7 @@ test('owner previews and publishes an information page with the right route/titl
     for (const slug of ['contacts', 'seller', 'offer', 'privacy', 'payment']) expect((await guest.request.get(`http://localhost:3100/info/${slug}`)).status()).toBe(200);
     expect((await guest.request.get('http://localhost:3100/info/unapproved-page')).status()).toBe(404);
     expect((await guest.request.get('http://localhost:3100/help/about')).status()).toBe(404);
-    await page.getByRole('button', { name: 'Восстановить публикацию 0', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Предыдущая публикация восстановлена');
+    await page.getByRole('button', { name: 'История', exact: true }).click(); await page.getByRole('button', { name: 'Восстановить публикацию 0', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Предыдущая публикация восстановлена'); await page.getByRole('dialog', {name:'История редакций',exact:true}).getByRole('button',{name:'Вернуться к редактированию',exact:true}).click();
     expect(await (await guest.request.get('http://localhost:3100/info/about')).text()).not.toContain(marker);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await guest.close(); }

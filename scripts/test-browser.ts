@@ -24,11 +24,15 @@ async function main() {
       process.execPath,
       ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2).filter(arg => arg !== "--mock")],
       {
-        env: { ...process.env, E2E_DATABASE_URL: url.toString(), E2E_PAYMENT_PROVIDER: process.argv.includes("--mock") ? "mock" : "yookassa-test" },
+        env: { ...process.env, E2E_DATABASE_URL: url.toString(), E2E_DATABASE_NAME: name, E2E_PAYMENT_PROVIDER: process.argv.includes("--mock") ? "mock" : "yookassa-test" },
         stdio: "inherit",
       },
     );
   } finally {
+    if (process.env.E2E_PRODUCTION_IMAGE && created) {
+      const containers = execFileSync("docker", ["ps", "-aq", "--filter", `label=leto.e2e.database=${name}`], { encoding: "utf8" }).trim().split(/\s+/).filter(Boolean);
+      if (containers.length) execFileSync("docker", ["rm", "-f", ...containers], { stdio: "pipe" });
+    }
     if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);
     await admin.end();
   }

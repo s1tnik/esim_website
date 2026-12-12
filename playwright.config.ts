@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 if (!process.env.E2E_DATABASE_URL)
   throw new Error("Use npm run test:e2e to provision an isolated database.");
+const baseURL = process.env.E2E_PRODUCTION_IMAGE ? "https://localhost:3100" : "http://localhost:3100";
 const mockPayments = process.env.E2E_PAYMENT_PROVIDER === "mock";
 export default defineConfig({
   ...(mockPayments ? { testMatch: "**/refunds.spec.ts" } : { testIgnore: "**/refunds.spec.ts" }),
@@ -9,7 +10,8 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 15_000 },
   use: {
-    baseURL: "http://localhost:3100",
+    baseURL,
+    ignoreHTTPSErrors: Boolean(process.env.E2E_PRODUCTION_IMAGE),
     browserName: "chromium",
     trace: "off",
   },
@@ -21,13 +23,15 @@ export default defineConfig({
       env: { PAYMENT_MOCK_TOKEN: "test_mock_server" },
     },
     {
-      command: "npm run dev -- --port 3100",
-      url: "http://localhost:3100/login",
+      command: process.env.E2E_PRODUCTION_IMAGE ? "bash tests/helpers/production-server.sh" : `npm run dev -- --port 3100${process.env.E2E_USE_WEBPACK === "true" ? " --webpack" : ""}`,
+      url: `${baseURL}/login`,
+      ignoreHTTPSErrors: Boolean(process.env.E2E_PRODUCTION_IMAGE),
       timeout: 120_000,
       reuseExistingServer: false,
       env: {
+        ...(process.env.E2E_PRODUCTION_IMAGE ? { E2E_PRODUCTION_IMAGE: process.env.E2E_PRODUCTION_IMAGE } : {}),
         DATABASE_URL: process.env.E2E_DATABASE_URL,
-        APP_URL: "http://localhost:3100",
+        APP_URL: baseURL,
         SHOP_TIME_ZONE: "Europe/Moscow",
         SUPPORT_CHAT_MODE: "manual",
         SUPPORT_PURGE_JOURNAL: `.local/support-${new URL(process.env.E2E_DATABASE_URL!).pathname.slice(1)}.jsonl`,

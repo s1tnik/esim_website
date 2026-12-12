@@ -12,7 +12,7 @@ export function supplierFailure(error: unknown) {
     if (error.kind === 'forbidden') return jsonPrivate({ message: 'Не найдено.' }, 404);
     if (error.kind === 'conflict') return jsonPrivate({ message: 'Состояние изменилось или действует пауза после обновления. Обновите список перед повтором.' }, 409);
     if (error.kind === 'invalid') return jsonPrivate({ message: 'Проверьте параметры. Выгрузка ограничена 50 000 строк без усечения.' }, 400);
-    return jsonPrivate({ message: 'Полный каталог поставщика ещё не обновлён или синхронизация не настроена. Последние данные сохранены.' }, 503);
+    return jsonPrivate({ message: 'Выбранные тарифы поставщика ещё не обновлены или синхронизация не настроена. Последние данные сохранены.' }, 503);
   }
   return jsonPrivate({ message: 'Не удалось подтвердить действие. Обновите список перед повтором; прежние данные сохранены.' }, 503);
 }

@@ -12,15 +12,7 @@ export function Reviews() {
             <h2>Отзывы покупателей после поездки</h2>
             <p>Примеры отзывов для макета — не отзывы реальных покупателей.</p>
           </div>
-          <button
-            type="button"
-            className="rail-toggle"
-            onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? "Продолжить ленту" : "Приостановить ленту"}
-            aria-pressed={paused}
-          >
-            {paused ? <Play size={17} /> : <Pause size={17} />}
-          </button>
+
         </div>
       </div>
       <div className={`reviews-window ${paused ? "is-paused" : ""}`}>
@@ -49,6 +41,16 @@ export function Reviews() {
             </div>
           ))}
         </div>
+      </div>
+      <div className="shell review-controls">          <button
+            type="button"
+            className="rail-toggle"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "Продолжить ленту" : "Приостановить ленту"}
+            aria-pressed={paused}
+          >
+            {paused ? <Play size={17} /> : <Pause size={17} />}<span>{paused?"Продолжить прокрутку":"Приостановить прокрутку"}</span>
+          </button>
       </div>
     </section>
   );

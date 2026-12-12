@@ -30,6 +30,9 @@ export async function settleDebts(tx: Tx, userId: string, now = new Date()) {
 export async function loyaltyStateTx(tx: Tx, userId: string, now = new Date()) {
   await lockLoyalty(tx, userId);
   await settleDebts(tx, userId, now);
+  return readLoyaltyStateTx(tx,userId,now);
+}
+export async function readLoyaltyStateTx(tx:Tx,userId:string,now=new Date()) {
   const cash = await tx.orderItem.findMany({ where: { refundedAt: null, order: { userId, channel: 'WEBSITE', currency: 'RUB', paidAt: { not: null }, status: { notIn: ['CANCELED', 'REFUNDED'] } } }, select: { cashPaidMinor: true, unitPriceMinor: true } });
   const lots = await tx.bonusLot.findMany({ where: { ...owner(userId), canceledAt: null }, select: { remaining: true, availableAt: true, expiresAt: true, frozenAt: true, orderItem: { select: { refundClaim: { select: { status: true } }, esim: { select: { id: true } }, order: { select: { status: true } } } } } });
   const debt = await tx.bonusDebt.aggregate({ where: { lot: owner(userId) }, _sum: { owed: true } });

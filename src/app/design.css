@@ -1,0 +1,304 @@
+/* Visual alignment with supplied LETO HTML/PDF references. Data and actions stay in their existing components. */
+  .shell:not(.reading-page) { max-width:1360px; }
+  .home-country { position:relative; }
+  .home-country-arrow { position:absolute; right:14px; top:22px; color:#566176; }
+  .home-country-actions .leto-button { display:inline-flex; align-items:center; justify-content:space-between; gap:32px; min-width:340px; }
+  .home-benefit-icon { display:none; }
+  .home-page .home-faq { max-width:1360px; }
+  .home-benefit-copy .home-payment-logos img { width:52px; height:26px; }
+  .home-page .home-faq .home-country-actions { justify-content:flex-start; }
+  .home-footer-services { border-top:1px solid #d6deea; padding-top:20px; align-items:center; }
+  .home-footer-services>div { display:flex; align-items:center; gap:24px; }
+  .home-footer-services h3 { margin:0; }
+  .home-footer-services .home-payment-logos img { background:white; border-radius:6px; padding:4px 8px; width:84px; height:38px; }
+  .home-footer .footer-bottom { border-top:1px solid #d6deea; padding-top:18px; }
+  .help-page { padding-top:28px; padding-bottom:60px; }
+  .help-page-heading { margin-bottom:44px; }
+  .help-page-heading h1 { margin:0; font-size:44px; line-height:1.2; letter-spacing:-1px; }
+  .help-page-heading .page-intro { margin:12px 0 0; font-size:20px; max-width:none; }
+  .help-page-faq .help-page-heading { background:#dcebfc; border-radius:24px; padding:32px 36px; }
+  .help-page h2 { font-size:32px; line-height:1.25; letter-spacing:-.6px; margin:0 0 20px; }
+  .help-page .faq-popular { margin:0 0 28px; display:block; }
+  .faq-popular-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 16px; }
+  .help-page .faq-popular a { min-height:56px; padding:16px 20px; border:1px solid #e0e5ee; border-radius:12px; color:#0c102d; background:white; font-size:16px; font-weight:600; text-decoration:none; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  .faq-popular a svg { flex-shrink:0; color:#566176; }
+  .faq-compatibility { display:flex; justify-content:center; margin:30px 0 48px; }
+  .faq-compatibility .leto-button { min-height:50px; border-radius:12px; padding:12px 24px; font-size:16px; font-weight:600; }
+  .help-page .faq-categories { display:grid; grid-template-columns:repeat(6,auto); gap:10px; margin:0 0 24px; }
+  .help-page .faq-categories button { justify-content:space-between; border-radius:12px; padding:12px; min-height:48px; text-align:left; font-weight:600; }
+  .help-page .faq-categories button span { background:transparent; color:#566176; padding:0; min-width:auto; font-size:14px; font-weight:400; }
+  .help-page .faq-categories button[aria-pressed=true] { background:#fff5cc; border-color:#ffd83d; }
+  .help-page .faq-categories+section h2 { font-size:24px; }
+  .help-page .faq-list { gap:8px; }
+  .help-page .faq-list summary { min-height:56px; padding:16px 20px; font-size:16px; }
+  .help-page-contact { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:28px; margin-top:56px; background:#dcebfc; border-radius:24px; }
+  .help-page-contact h2 { margin:0 0 12px; }
+  .help-page-contact p { color:#566176; margin:0; }
+  .help-page-contact .leto-button { flex-shrink:0; border-radius:12px; padding:14px 26px; font-weight:600; }
+  .help-page-links { margin-top:24px; }
+  .help-page-installation .installation-devices { gap:16px; }
+  .help-page-installation .installation-devices button { position:relative; min-height:140px; border-radius:20px; padding:18px 32px; gap:16px; font-size:20px; font-weight:600; }
+  .installation-device-icon { display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:#f0f4fa; }
+  .installation-device-arrow { position:absolute; right:18px; bottom:34px; color:#566176; }
+  .help-page-installation .installation-prompt { text-align:left; padding:0; margin:24px 0; color:#566176; }
+  .help-page-installation .installation-article { max-width:960px; margin-top:40px; }
+  .help-page-installation .installation-heading { display:flex; justify-content:space-between; align-items:center; gap:24px; }
+  .help-page-installation .installation-heading h1 { margin:0; }
+  .help-page-installation .installation-part { padding:28px; }
+  .help-page-installation .installation-methods { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .help-page-installation .installation-methods button { min-height:50px; font-weight:600; }
+  .help-page-installation .installation-methods button[aria-pressed=true] { background:#dcebfc; border-color:#597eff; }
+  .tariff-page { padding-top:32px; }
+  .tariff-layout { grid-template-columns:minmax(0,1.72fr) minmax(0,1fr); gap:16px; }
+  .tariff-country-header { margin:12px 0 24px; }
+  .tariff-country-header h1 { font-size:44px; }
+  .tariff-country-header p { line-height:1.45; }
+  .tariff-country-flag { display:flex; align-items:center; justify-content:center; width:80px; height:80px; flex-shrink:0; font-size:64px; }
+  .tariff-breadcrumb { margin-bottom:12px; }
+  .tariff-choice-panel,.tariff-summary { padding:24px; border-radius:24px; }
+  .tariff-email-block { margin-bottom:20px; }
+  .tariff-email-block h2 { font-size:24px; margin:0 0 12px; font-weight:700; letter-spacing:-.4px; }
+  .checkout-email-input { position:relative; }
+  .checkout-email-input>svg { position:absolute; left:16px; top:50%; transform:translateY(-50%); color:#566176; pointer-events:none; }
+  .checkout-email-input>input { padding-left:48px; height:54px; background:#f7f8fb; border-radius:12px; font-size:17px; }
+  .tariff-email-block .checkout-email>label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .tariff-duration { margin-bottom:24px; }
+  .tariff-duration label { font-size:22px; font-weight:700; }
+  .tariff-duration select { min-width:170px; }
+  .tariff-summary h2 { font-size:36px; margin-bottom:28px; }
+  .tariff-summary-plan { padding-top:18px; margin-bottom:18px; }
+  .tariff-summary .checkout-form { gap:20px; }
+  .checkout-methods legend { font-size:22px; font-weight:700; }
+  .checkout-methods>div { flex-wrap:nowrap; gap:10px; }
+  .checkout-method { position:relative; flex:1; min-height:50px; border-radius:12px; justify-content:center; font-size:16px; font-weight:600; padding:12px; }
+  .checkout-method input { position:absolute; opacity:0; }
+  .checkout-method.is-selected { background:#dcebfc; border-color:#597eff; }
+  .checkout-method:focus-within { outline:2px solid #2563eb; outline-offset:3px; }
+  .checkout-method img { width:30px; height:24px; object-fit:contain; }
+  .checkout-coupon { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0; }
+  .checkout-coupon>label { grid-column:1/-1; margin-bottom:8px; }
+  .checkout-coupon>input { border-radius:12px 0 0 12px; background:#f7f8fb; min-height:52px; }
+  .checkout-coupon>div { margin:0; gap:0; }
+  .checkout-coupon>div>button { min-height:52px; padding-inline:12px; border-radius:0 12px 12px 0; background:#e9eef6; }
+  .checkout-total { background:transparent; padding:0; }
+  .checkout-total>p:first-child { font-size:24px; font-weight:700; }
+  .checkout-total>p:last-child { color:#566176; font-size:13px; }
+  .checkout-email-dialog { width:calc(100% - 32px); max-width:480px; border-radius:20px; padding:32px; gap:20px; }
+  .checkout-email-dialog [data-slot=dialog-title] { font-size:30px; line-height:1.2; }
+  .checkout-email-dialog [data-slot=dialog-description] { color:#0c102d; font-size:16px; line-height:1.5; }
+  .checkout-email-dialog form>button { width:100%; min-height:54px; }
+  .tariff-help-section h2 { font-size:36px; }
+  .tariff-use-cases { align-items:end; gap:16px; padding-top:24px; }
+  .tariff-use-cases .tariff-usage-item { background:transparent; padding:0; border:0; border-radius:0; }
+  .tariff-usage-label { text-align:center; font-size:17px; margin:0 0 12px; }
+  .tariff-usage-chart { display:flex; align-items:center; justify-content:center; text-align:center; padding:16px; height:var(--usage-height,80px); background:var(--usage-color,#dcebfc); border-radius:16px; }
+  .tariff-usage-chart strong { margin:0; font-size:24px; line-height:1.35; }
+  .tariff-usage-item:nth-child(2) { --usage-height:110px;--usage-color:#cce2fb; }
+  .tariff-usage-item:nth-child(3) { --usage-height:145px;--usage-color:#dcebfc; }
+  .tariff-usage-item:nth-child(4) { --usage-height:185px;--usage-color:#b9d5f4; }
+  .tariff-usage-item:nth-child(5) { --usage-height:220px;--usage-color:#a6c8ef; }
+  .tariff-usage-description { margin-top:18px; padding:16px; border:1px solid #e0e5ee; border-radius:20px; background:white; min-height:130px; }
+  .tariff-use-cases .tariff-usage-description h3 { margin:0 0 12px; font-size:20px; }
+  .tariff-use-cases .is-highlighted .tariff-usage-description { background:#fff5cc; border-color:#ffd83d; }
+  .tariff-use-cases .is-highlighted .tariff-usage-chart { background:#fff5cc; }
+  .receipt-page { padding-top:28px; padding-bottom:64px; display:flex; flex-direction:column; gap:24px; min-height:70vh; }
+  .receipt-heading { display:flex; align-items:center; gap:20px; padding:24px; border-radius:24px; background:#dcebfc; }
+  .receipt-heading.is-ready { background:#e2f4e6; }
+  .receipt-heading h1 { font-size:44px; margin:0 0 8px; letter-spacing:-1px; }
+  .receipt-heading p { font-size:18px; margin:0 0 10px; }
+  .receipt-heading a { color:#2563eb; text-decoration:underline; }
+  .receipt-heading>[data-slot=badge] { margin-left:auto; }
+  .receipt-success-icon { display:grid; place-items:center; width:56px; height:56px; border-radius:50%; flex-shrink:0; background:#21894a; color:white; }
+  .receipt-layout { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:16px; align-items:start; }
+  .receipt-preparation { background:white; border:1px solid #e0e5ee; border-radius:20px; padding:24px; }
+  .receipt-preparation h2 { display:flex; align-items:center; gap:12px; font-size:22px; margin:0 0 24px; }
+  .receipt-preparation ol { list-style:none; counter-reset:trip; padding:0; display:grid; gap:20px; }
+  .receipt-preparation li { position:relative; counter-increment:trip; padding-left:44px; line-height:1.5; min-height:32px; }
+  .receipt-preparation li:before { content:counter(trip); position:absolute; left:0; top:0; border-radius:50%; background:#dcebfc; width:30px; height:30px; display:grid; place-items:center; font-weight:600; }
+  .receipt-warning { display:flex; align-items:center; gap:12px; background:#fff5cc; border-radius:12px; padding:14px; font-weight:600; margin:28px 0 20px; }
+  .receipt-warning svg { flex-shrink:0; }
+  .receipt-order-card { border-radius:20px; box-shadow:none; }
+  .receipt-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+  .receipt-links a { display:flex; align-items:center; gap:12px; padding:20px; border:1px solid #e0e5ee; border-radius:16px; background:white; font-weight:600; }
+  .receipt-links a>svg:last-child { margin-left:auto; }
+  @media(min-width:701px) {
+    .home-hero { padding-top:24px; background:transparent; }
+    .home-hero .home-hero-inner { width:calc(100% - 80px); max-width:1280px; padding-inline:32px; min-height:560px; gap:12px; grid-template-columns:1.25fr 1fr; border-radius:28px; overflow:hidden; background:linear-gradient(100deg,#fff 25%,#e0e2e6 80%); }
+    .home-hero-copy { padding-block:40px; }
+    .home-hero h1 { white-space:nowrap; }
+    .home-title-desktop { border-bottom:6px solid #ffd83d; padding-bottom:3px; }
+    .home-hero .home-subtitle { font-size:30px; font-weight:600; margin-top:24px; }
+    .home-hero .home-lead { font-size:21px; margin-top:36px; }
+    .home-hero-picture { height:550px; }
+    .home-trust { font-size:17px; gap:12px; }
+    .home-desktop-compatibility { max-width:510px; }
+    .home-country { padding:12px 14px; gap:2px; min-height:104px; }
+    .home-country img { width:48px; height:36px; border-radius:6px; margin-bottom:4px; }
+    .home-country small { font-size:12px; }
+    .home-benefit { aspect-ratio:auto; min-height:158px; border:1px solid #e0e5ee; border-radius:24px; background:white; }
+    .home-benefit-0,.home-benefit-2,.home-benefit-4 { background:#fff5cc; border-color:#fff5cc; }
+    .home-benefit>img { display:none; }
+    .home-benefit-copy { background:transparent; margin:0; padding:20px 22px; border-radius:0; }
+    .home-benefit-copy h3 { display:flex; align-items:center; gap:12px; }
+    .home-benefit-icon { display:grid; place-items:center; width:44px; height:44px; flex-shrink:0; border-radius:12px; background:#f7f8fb; }
+    .home-benefit-copy p { margin-top:12px; font-size:16px; color:#566176; }
+    .home-section:has(.home-benefits)>.home-heading { text-align:left; }
+    .home-section:has(.home-steps) { width:calc(100% - 80px); max-width:1280px; padding:28px 32px; border-radius:28px; background:#dcebfc; }
+    .home-step-art { height:225px; }
+    .home-reviews .review-card { min-height:158px; }
+  }
+  @media(min-width:701px) and (max-width:1100px) {
+    .home-hero h1 { white-space:normal; font-size:36px; }
+    .home-hero .home-subtitle { font-size:24px; }
+    .home-trust { font-size:14px; }
+    .home-benefit-copy h3 { font-size:17px; flex-wrap:wrap; }
+    .help-page .faq-categories { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .tariff-layout { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+    .tariff-duration { flex-direction:column; align-items:start; }
+    .checkout-methods>div { flex-wrap:wrap; }
+  }
+  @media(max-width:700px) {
+    .home-country-arrow { display:none; }
+    .home-country-actions .leto-button { min-width:0; }
+    .home-hero-picture img { object-position:50% 30%; }
+    .home-section:has(.home-benefits)>.home-heading { text-align:left; }
+    .home-benefit-copy h3 { font-size:18px; }
+    .home-footer-services { border:0; padding-top:0; align-items:start; }
+    .home-footer-services>div { display:block; }
+    .home-footer-services h3 { margin-bottom:10px; }
+    .home-footer-services .home-payment-logos img { background:transparent; padding:0; width:65px; height:32px; }
+    .help-page { padding-top:24px; padding-bottom:40px; }
+    .help-page-heading { margin-bottom:28px; }
+    .help-page-heading h1 { font-size:30px; }
+    .help-page-heading .page-intro { font-size:16px; }
+    .help-page-faq .help-page-heading { padding:24px 20px; border-radius:20px; }
+    .help-page h2 { font-size:24px; }
+    .faq-popular-grid { grid-template-columns:1fr; gap:8px; }
+    .help-page .faq-popular a { font-size:15px; padding:14px; }
+    .faq-compatibility { margin:24px 0 32px; }
+    .faq-compatibility .leto-button { width:100%; }
+    .help-page .faq-categories { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .help-page .faq-categories button { font-size:13px; }
+    .help-page .faq-list summary { padding:14px; }
+    .help-page-contact { flex-direction:column; align-items:stretch; padding:24px 20px; margin-top:32px; }
+    .help-page-contact .leto-button { text-align:center; }
+    .help-page-installation .installation-devices { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .help-page-installation .installation-devices button { min-height:120px; padding:16px 24px; font-size:17px; }
+    .installation-device-arrow { right:10px; bottom:24px; }
+    .help-page-installation .installation-heading { display:grid; gap:12px; }
+    .help-page-installation .installation-heading h1 { font-size:26px; }
+    .help-page-installation .installation-part { padding:20px; }
+    .tariff-layout { grid-template-columns:1fr; }
+    .tariff-choice-panel,.tariff-summary { padding:16px; border-radius:20px; }
+    .tariff-country-header { align-items:center; gap:12px; }
+    .tariff-country-header h1 { font-size:28px; }
+    .tariff-country-flag { width:48px; height:48px; font-size:40px; }
+    .tariff-email-block h2 { font-size:20px; }
+    .tariff-duration label { font-size:17px; }
+    .tariff-duration select { min-width:105px; }
+    .tariff-summary h2 { font-size:28px; }
+    .checkout-methods legend { font-size:20px; }
+    .checkout-method { font-size:14px; }
+    .checkout-email-dialog { padding:24px; }
+    .checkout-email-dialog [data-slot=dialog-title] { font-size:26px; }
+    .tariff-help-section h2 { font-size:24px; }
+    .tariff-use-cases { padding-top:0; align-items:stretch; }
+    .tariff-usage-chart { height:110px; padding:12px; }
+    .tariff-usage-chart strong { font-size:22px; }
+    .receipt-page { padding-top:20px; padding-bottom:40px; gap:16px; }
+    .receipt-heading { padding:20px; gap:12px; flex-wrap:wrap; }
+    .receipt-heading h1 { font-size:30px; }
+    .receipt-heading p { font-size:16px; }
+    .receipt-success-icon { width:44px; height:44px; }
+    .receipt-heading>div { min-width:0; flex:1; }
+    .receipt-layout,.receipt-links { grid-template-columns:1fr; }
+    .receipt-preparation { padding:20px; }
+  }
+
+
+@media(min-width:701px) {
+  .home-hero .find-button { min-width:180px; }
+  .header-actions .choose-link { min-height:44px; padding:12px 24px; border-radius:14px; font-size:15px; background:#dcebfc; }
+  .header-actions .login-link { min-height:44px; padding:12px 24px; border-radius:14px; font-size:15px; }
+  .home-footer .footer-bottom { align-items:start; }
+  .footer-legal-seller { margin-left:auto; text-align:right; }
+}
+.footer-legal-copyright a { display:block; font-size:12px; margin-top:4px; }
+@media(max-width:700px) {
+  .footer-bottom { display:flex!important; flex-direction:column; gap:8px; }
+  .footer-legal-seller { order:-1; }
+}
+
+.tariff-conditions { margin:0 0 24px; }
+.tariff-conditions>h2 { font-size:16px; }
+.tariff-details { padding:16px 20px; }
+
+.help-page-installation:has(.installation-article)>.help-page-heading { display:none; }
+.installation-guide:has(.installation-article)>.installation-devices { display:none; }
+.help-page-installation:has(.installation-article) .installation-article { margin:0; max-width:none; }
+.help-page-installation .installation-heading h1 { font-size:38px; }
+.help-page-installation .installation-heading button { background:white; border:1px solid #e0e5ee; border-radius:12px; padding:12px 24px; color:#0c102d; font-weight:600; }
+.help-page-installation .installation-part-before { border:0; background:#dcebfc; }
+.help-page-installation .installation-part-before h3 { margin-bottom:8px; font-size:22px; }
+.help-page-installation .installation-part-before p { margin:8px 0; color:#566176; }
+.help-page-installation .installation-methods { background:#e9eef6; padding:3px; border-radius:12px; gap:0; }
+.help-page-installation .installation-methods button { background:transparent; border-color:transparent; }
+.help-page-installation .installation-methods button[aria-pressed=true] { background:#ffd83d; border-color:#ffd83d; }
+.help-page-installation .installation-part.has-steps { border:0; background:transparent; padding:0; }
+.installation-step { position:relative; border:1px solid #e0e5ee; border-radius:16px; background:white; padding:20px 20px 20px 68px; margin:12px 0; }
+.installation-step-number { position:absolute; left:20px; top:20px; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#dcebfc; font-weight:600; }
+.installation-step-copy:has(figure) { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:0 24px; }
+.installation-step-copy>p { grid-column:1; margin:0 0 12px; }
+.installation-step-copy>figure { grid-column:2; grid-row:1/span 12; margin:0; }
+.installation-step .instruction-photo { width:100%; background:#f0f4fa; }
+.installation-step .instruction-photo img { width:100%; height:180px; object-fit:contain; }
+.installation-step-note { margin:16px 0; }
+@media(max-width:700px) {
+ .help-page-installation .installation-heading h1 { font-size:28px; }
+ .installation-step { padding:18px 16px 18px 58px; }
+ .installation-step-number { left:14px; top:18px; }
+ .installation-step-copy:has(figure) { display:block; }
+ .installation-step-copy>figure { margin:16px 0 0; }
+ .installation-step .instruction-photo { max-width:280px; }
+}
+
+:root { --secondary:#dcebfc; --muted-foreground:#566176; --border:#e0e5ee; --input:#e0e5ee; --destructive:#dc2626; }
+.help-page-installation .help-page-heading .page-intro { font-size:24px; font-weight:600; color:#0c102d; }
+.home-reviews .reviews-window { max-width:1280px; margin-inline:auto; }
+.review-controls { display:flex; justify-content:flex-end; margin-top:14px; }
+.review-controls .rail-toggle { display:flex; gap:8px; width:auto; border:0; background:transparent; color:#566176; font-size:13px; }
+.review-controls .rail-toggle span { display:block; }
+@media(min-width:701px) {
+ .leto-logo>svg { width:52px; height:28px; }
+ .home-footer .leto-logo { font-size:24px; }
+ .home-footer .leto-logo>svg { width:44px; height:24px; }
+ .home-country[data-country=TR] { order:1; }.home-country[data-country=TH] { order:2; }.home-country[data-country=CN] { order:3; }.home-country[data-country=AE] { order:4; }.home-country[data-country=EG] { order:5; }.home-country[data-country=VN] { order:6; }.home-country[data-country=JP] { order:7; }.home-country[data-country=IT] { order:8; }.home-country[data-country=ID] { order:9; }.home-country[data-country=FR] { order:10; }.home-country[data-country=US] { order:11; }.home-country[data-country=KR] { order:12; }.home-country[data-country=ES] { order:13; }.home-country[data-country=DE] { order:14; }
+ .home-reviews .review-person,.home-reviews .review-card p { font-size:16px; }
+}
+@media(max-width:700px) {
+ .help-page-installation .help-page-heading .page-intro { font-size:20px; }
+ .review-controls .rail-toggle svg { display:none; }
+}
+
+.faq-plus { display:none; flex-shrink:0; }
+.help-page-faq .faq-plus { display:block; color:#566176; }
+.help-page-faq .faq-chevron { display:none; }
+.faq-list details[open] .faq-plus { transform:rotate(45deg); }
+@media(max-width:700px) {
+ .home-page .faq-plus { display:block; padding:4px; width:28px; height:28px; border-radius:8px; background:#dcebfc; }
+ .home-page .faq-chevron { display:none; }
+}
+/* Stack purchase columns before controls become cramped on tablet screens. */
+.tariff-usage-chart,.tariff-usage-description { overflow-wrap:anywhere; min-width:0; }
+@media(min-width:701px) and (max-width:1100px) {
+ .tariff-layout { grid-template-columns:minmax(0,1fr); }
+ .tariff-duration { flex-direction:row; align-items:center; }
+ .tariff-use-cases { display:flex; overflow-x:auto; gap:16px; padding-bottom:12px; scroll-snap-type:x mandatory; }
+ .tariff-use-cases .tariff-usage-item { flex:0 0 220px; scroll-snap-align:start; }
+ .tariff-usage-chart { height:140px; }
+}
+
+@media(max-width:700px) {
+ .home-title-mobile em { text-decoration:none; border-bottom:3px solid #ffd83d; }
+ .home-hero-picture img { object-position:50% 45%; }
+}

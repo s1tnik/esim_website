@@ -36,7 +36,7 @@ export function ProfileForm({ initialName, initialEmail, initialMarketing }: { i
     try { const response = await fetch('/api/v1/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, marketing }) }); const data = await response.json(); setMessage(response.ok ? 'Данные профиля сохранены.' : data.message); if (response.ok) router.refresh(); }
     catch { setMessage('Не удалось сохранить профиль.'); } finally { setBusy(false); }
   }}>
-    <div className="space-y-2"><Label htmlFor="profile-name">Имя</Label><Input id="profile-name" maxLength={100} autoComplete="given-name" required value={name} onChange={e => setName(e.target.value)} /></div>
+    <div className="space-y-2"><Label htmlFor="profile-name">Имя</Label><Input id="profile-name" maxLength={100} autoComplete="given-name" value={name} onChange={e => setName(e.target.value)} /></div>
     <div className="space-y-2"><Label htmlFor="profile-email">Почта профиля</Label><Input id="profile-email" value={email} readOnly /></div>
     <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={marketing} onChange={e => setMarketing(e.target.checked)} />Получать новости и специальные предложения</label>
     <Button pending={busy} disabled={busy}>Сохранить профиль</Button>

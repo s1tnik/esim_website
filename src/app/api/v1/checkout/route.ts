@@ -18,6 +18,8 @@ export async function POST(request: Request) {
         ...pricingFields,
         key: z.uuid(),
         compatible: z.literal(true),
+        paymentMethod:z.enum(['card','sbp']).optional(),
+        marketing:z.boolean().optional(),
       })
       .strict()
       .refine(data => !(data.bonusPoints || data.couponCode?.trim()) || data.expectedTotalMinor !== undefined, { message: 'Сначала рассчитайте скидку.' })

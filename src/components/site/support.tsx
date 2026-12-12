@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {usePathname} from 'next/navigation';
 import Link from 'next/link';
-import {Headphones,ArrowLeft,Send} from 'lucide-react';
+import {Headphones,ArrowLeft,Send,Mail,Copy} from 'lucide-react';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
 import type {ContentPayload} from '@/lib/content/schema';
@@ -15,6 +15,7 @@ async function request(url:string,data?:unknown){const response=await fetch(url,
 export function SupportDialog({faq,enabled=false}:{faq:Extract<ContentPayload,{kind:'faq'}>;enabled?:boolean}){
   const pathname=usePathname(),[open,setOpen]=useState(false),[verifying,setVerifying]=useState(false),[category,setCategory]=useState<SupportCategory|null>(null),[view,setView]=useState<'topics'|'questions'|'history'|'inbox'>('topics');
   const [detail,setDetail]=useState<BuyerSupportDetail|null>(null),[threads,setThreads]=useState<ThreadList>([]),[context,setContext]=useState<Context>({}),[composer,setComposer]=useState(false),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(false),[pendingText,setPendingText]=useState('');
+  const [mailNotice,setMailNotice]=useState('');
   const [preview,setPreview]=useState<{question:string;answer:string;id:string}|null>(null),[previewReady,setPreviewReady]=useState(false);
   const keys=useRef(new Map<string,{url:string;data:Record<string,unknown>}>()),session=useRef<Promise<void>|null>(null),openedContext=useRef<Context>({}),previewTimer=useRef<ReturnType<typeof setTimeout>|null>(null),detailId=useRef<string|null>(null);
   const ensureSession=useCallback(async()=>{if(!session.current)session.current=request('/api/v1/support/session',{}).then(()=>{}).catch(error=>{session.current=null;throw error;});await session.current;},[]);
@@ -33,6 +34,7 @@ export function SupportDialog({faq,enabled=false}:{faq:Extract<ContentPayload,{k
   const isStaff=pathname.startsWith('/admin'),questions=category?faq.items.filter(i=>(i.category??defaultFaqCategory(i.id))===category):[],closed=detail?.status==='CLOSED';
   if(isStaff)return null;
   return <><button className="support-fab" type="button" aria-label="Открыть поддержку" onClick={()=>show()}><Headphones size={24}/>{threads.reduce((sum,row)=>sum+row.unread,0)>0&&<span className="absolute -right-1 -top-1 rounded-full bg-foreground px-1 text-xs text-background">{threads.reduce((sum,row)=>sum+row.unread,0)}</span>}</button><Dialog open={open} onOpenChange={setOpen}><DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg sm:left-auto sm:right-6 sm:top-auto sm:bottom-6 sm:translate-x-0 sm:translate-y-0"><DialogTitle>Поддержка LETO eSIM</DialogTitle><DialogDescription>{enabled?'Готовые ответы FAQ и обращения сотрудникам. ИИ-помощник пока не подключён.':'Готовые ответы FAQ. Отправка обращений пока не подключена.'}</DialogDescription>
+    <details className="support-email"><summary><Mail size={18}/>Почта</summary><div><a href="mailto:info@esimleto.ru">info@esimleto.ru</a><Button size="sm" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText('info@esimleto.ru');setMailNotice('Адрес скопирован');}catch{setMailNotice('Выделите адрес и скопируйте вручную');}}}><Copy size={15}/>Скопировать адрес</Button>{mailNotice&&<p role="status">{mailNotice}</p>}</div></details>
     <div className="flex flex-wrap gap-2">{view!=='topics'&&<Button size="sm" variant="outline" onClick={()=>{setView('topics');setConfirm(false);}}><ArrowLeft size={14}/>Разделы FAQ</Button>}{enabled&&<Button size="sm" variant="outline" onClick={()=>{setView('inbox');void loadList().catch(()=>setError('Не удалось загрузить обращения.'));}}>Мои обращения</Button>}</div>
     {verifying&&<p role="status">Проверяем доступ к переписке…</p>}{error&&<p role="alert" className="text-sm">{error}</p>}
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1" data-testid="support-content" hidden={verifying}>

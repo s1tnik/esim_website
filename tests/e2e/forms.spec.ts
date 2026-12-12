@@ -82,10 +82,52 @@ test('shared profile actions animate only the initiating button and native admin
   await page.getByLabel('Заголовок страницы', {exact:true}).fill('Проверка редактора');
   await expect(select).toBeDisabled();
   await page.getByRole('button', {name:'Предпросмотр', exact:true}).click();
-  await expect(page.getByLabel('Предпросмотр текста')).toBeVisible();
+  await expect(page.getByLabel('Предпросмотр текста')).toBeVisible(); await page.getByRole('dialog', { name: 'Предпросмотр', exact: true }).getByRole('button', { name: 'Вернуться к редактированию', exact: true }).click();
   await page.getByRole('button', {name:'Сохранить черновик', exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Черновик сохранён');
   await expect(select).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const titleField=page.getByLabel('Заголовок страницы',{exact:true});
+  await page.setViewportSize({width:1280,height:900});
+  await expect(titleField).toHaveCSS('font-size','16px');
+  await expect(textarea).toHaveCSS('font-size','16px');
+  await page.setViewportSize({width:390,height:844});
+  await titleField.fill('Несохранённая правка');
+  await page.getByRole('button',{name:'Отменить изменения',exact:true}).click();
+  const confirm=page.getByRole('dialog',{name:'Отменить несохранённые изменения?',exact:true});
+  await confirm.getByRole('button',{name:'Продолжить редактирование',exact:true}).click();
+  await expect(titleField).toHaveValue('Несохранённая правка');
+  await page.getByRole('button',{name:'Отменить изменения',exact:true}).click();
+  await confirm.getByRole('button',{name:'Отменить изменения',exact:true}).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(titleField).toHaveValue('Проверка редактора');
+  await page.getByRole('button',{name:'История',exact:true}).click();
+  const history=page.getByRole('dialog',{name:'История редакций',exact:true});
+  await history.getByRole('button',{name:/Просмотреть редакцию/}).first().click();
+  const previewDialog=page.getByRole('dialog',{name:'Предпросмотр',exact:true});
+  await expect(previewDialog).toBeVisible();
+  const bounds=await previewDialog.boundingBox();expect(bounds!.height).toBeLessThan(844);expect(bounds!.width).toBeLessThan(390);
+  await previewDialog.getByRole('button',{name:'Назад к истории',exact:true}).click();
+  await expect(history).toBeVisible();await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'История',exact:true})).toBeFocused();
   await page.screenshot({ path: '.local/forms-admin-mobile.png', fullPage: true });
+});
+
+test('shared destination search uses one focus ring on the whole control',async({page})=>{
+ test.setTimeout(120000);
+ await page.goto('/');
+ const hero=page.getByRole('combobox',{name:'Введите страну или город'});
+ await hero.focus();await expect(hero).toHaveCSS('outline-style','none');await expect(hero).toHaveCSS('box-shadow','none');
+ expect(await hero.locator('..').evaluate(el=>getComputedStyle(el).boxShadow)).not.toBe('none');
+ await page.getByRole('button',{name:'Поиск направлений',exact:true}).click();
+ const compact=page.getByRole('dialog').getByRole('combobox',{name:'Введите страну или город'});await compact.focus();await expect(compact).toHaveCSS('outline-style','none');await expect(compact).toHaveCSS('box-shadow','none');expect(await compact.locator('..').evaluate(el=>getComputedStyle(el).boxShadow)).not.toBe('none');
+});
+
+test('administration sections have space and internal pages provide a return link',async({page,context})=>{
+ test.setTimeout(180000);
+ const owner=await db.user.create({data:{email:`${randomUUID()}@example.test`,role:'ADMIN'}}),token=randomBytes(32).toString('hex');await db.session.create({data:{userId:owner.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+600000)}});await context.addCookies([{name:'esim_session',value:token,domain:'localhost',path:'/',httpOnly:true,sameSite:'Lax'}]);
+ await page.setViewportSize({width:390,height:844});await page.goto('/admin');
+ const links=page.getByRole('navigation',{name:'Разделы админки'}).getByRole('link');await expect(links).toHaveCount(10);const first=(await links.nth(0).boundingBox())!,second=(await links.nth(1).boundingBox())!;expect(second.y-first.y-first.height).toBeGreaterThanOrEqual(10);
+ for(const path of ['/admin/catalog','/admin/content','/admin/support']){await page.goto(path);await expect(page.getByRole('link',{name:'Назад к разделам админки',exact:true})).toHaveAttribute('href','/admin');}
+ await page.getByRole('link',{name:'Назад к разделам админки',exact:true}).click();await expect(page.getByRole('heading',{name:'Администрирование',exact:true})).toBeVisible();
 });

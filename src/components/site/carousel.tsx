@@ -1,6 +1,6 @@
 "use client";
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 export function Carousel({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) {
   const rail = useRef<HTMLDivElement>(null);
@@ -32,9 +32,9 @@ export function Carousel({ label, className = '', children }: { label: string; c
   return <div className={`home-carousel ${className}`} role="region" aria-label={label} aria-roledescription="карусель">
     <div className="home-rail" ref={rail}>{children}</div>
     <div className="home-carousel-controls">
-      <button type="button" aria-label={`${label}: назад`} disabled={active <= 0} onClick={() => go(active - 1)}><ChevronLeft size={20} /></button>
+      <button type="button" aria-label={`${label}: назад`} disabled={active <= 0} onClick={() => go(active - 1)}><ArrowLeft size={20} /></button>
       <div className="home-dots">{Array.from({ length: count }, (_, i) => <button key={i} type="button" aria-label={`${label}: страница ${i + 1}`} aria-current={active === i ? 'true' : undefined} onClick={() => go(i)}><span /></button>)}</div>
-      <button type="button" aria-label={`${label}: вперёд`} disabled={active >= count - 1} onClick={() => go(active + 1)}><ChevronRight size={20} /></button>
+      <button type="button" aria-label={`${label}: вперёд`} disabled={active >= count - 1} onClick={() => go(active + 1)}><ArrowRight size={20} /></button>
     </div>
   </div>;
 }

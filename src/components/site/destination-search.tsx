@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, MapPin, LoaderCircle } from "lucide-react";
+import {CountryFlag} from "./country-flag";
 import type { SearchResult } from "@/lib/destinations/search";
 export function DestinationSearch({
   compact = false,
@@ -143,7 +144,7 @@ export function DestinationSearch({
                     onPointerMove={() => setActive(i)}
                     onClick={() => select(item)}
                   >
-                    <span className="search-flag">{item.flag}</span>
+                    <span className="search-flag"><CountryFlag code={item.code}/></span>
                     <span>
                       <b>{item.name}</b>
                       <small>
@@ -184,7 +185,7 @@ export function DestinationSearch({
       )}
       <span className="sr-only" aria-live="polite">
         {!loading && visible
-          ? `${items.length} результатов. ${items.length > 1 ? "Выберите вариант стрелками и нажмите Enter." : ""}`
+          ? `${items.length} ${new Intl.PluralRules("ru").select(items.length)==="one"?"результат":new Intl.PluralRules("ru").select(items.length)==="few"?"результата":"результатов"}. ${items.length > 1 ? "Выберите вариант стрелками и нажмите Enter." : ""}`
           : ""}
       </span>
     </div>

@@ -1,3 +1,4 @@
+import {CONSENT_VERSION} from "@/lib/auth/consent";
 import { checkoutPricing, couponCode, type PricingInput } from "./pricing";
 import { reservePoints } from "@/lib/loyalty/ledger";
 import { publicTariffDetails } from "@/lib/catalog/details";
@@ -8,7 +9,7 @@ import { orderAccessWhere } from "./access";
 import { normalizeEmail } from "@/lib/auth/crypto";
 import { CheckoutError } from "./errors";
 export { CheckoutError } from "./errors";
-export type CheckoutInput = PricingInput & { key: string };
+export type CheckoutInput = PricingInput & { key: string;paymentMethod?:'card'|'sbp';marketing?:boolean };
 export async function createOrder(
   db: PrismaClient,
   access: BuyerAccess,
@@ -18,7 +19,7 @@ export async function createOrder(
     throw new CheckoutError("unauthorized");
   const email = normalizeEmail(input.email);
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([input.planId, input.priceId, email, input.bonusPoints ?? 0, couponCode(input.couponCode), input.expectedTotalMinor ?? null]))
+    .update(JSON.stringify([input.planId, input.priceId, email, input.bonusPoints ?? 0, couponCode(input.couponCode), input.expectedTotalMinor ?? null, input.paymentMethod??null, input.marketing??false]))
     .digest("hex");
   return db.$transaction(async (tx) => {
     // Shared per-checkout key lock: double clicks cannot create multiple orders.
@@ -59,7 +60,7 @@ export async function createOrder(
         checkoutKey: input.key,
         checkoutFingerprint: fingerprint,
         totalMinor: quote.cashMinor,
-        pricingSnapshot: { ...quote, couponCode: coupon?.code ?? null },
+        pricingSnapshot: { ...quote, couponCode: coupon?.code ?? null, paymentMethod:input.paymentMethod??null,marketingConsent:{enabled:input.marketing??false,version:CONSENT_VERSION,recordedAt:new Date().toISOString()} },
         currency: "RUB",
         items: {
           create: {

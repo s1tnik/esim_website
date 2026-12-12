@@ -45,7 +45,7 @@ test('owner edits and previews device conditions before publishing a version', a
     const visitor = await guest.newPage(); await visitor.goto('/help/compatibility');
     await expect(visitor.getByRole('heading', { name: title, exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click();
-    await expect(page.getByLabel('Предпросмотр текста')).toContainText(title);
+    await expect(page.getByLabel('Предпросмотр текста')).toContainText(title); await page.getByRole('dialog', { name: 'Предпросмотр', exact: true }).getByRole('button', { name: 'Вернуться к редактированию', exact: true }).click();
     await page.getByRole('button', { name: 'Опубликовать черновик', exact: true }).click();
     await expect(page.getByText('Редакция опубликована.', { exact: true })).toBeVisible();
     await visitor.reload(); await expect(visitor.getByRole('heading', { name: title, exact: true })).toBeVisible();

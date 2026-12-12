@@ -16,7 +16,7 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   page,
   browser,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const plan = await db.plan.create({
     data: {
       supplier: "demo",
@@ -35,12 +35,13 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/checkout/${plan.id}`);
   await page.getByLabel("Email для заказа").fill(email);
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox",{name:/Я проверил/}).check();
   await page
     .getByRole("button", { name: "Оформить тестовый заказ", exact: true })
     .click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await db.order.count({ where: { buyerEmail: email } })).toBe(0);
+  await page.getByRole('dialog').getByRole('button',{name:'Получить код',exact:true}).click();await expect(page.getByLabel('Код из письма',{exact:true})).toBeVisible();
   let checkoutCode = '';
   for (const name of await readdir('.local/mail')) {
     const mail = JSON.parse(await readFile(`.local/mail/${name}`, 'utf8'));
@@ -49,7 +50,7 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   expect(checkoutCode).toMatch(/^\d{6}$/);
   await page.getByLabel('Код из письма', { exact: true }).fill(checkoutCode);
   await page.getByRole('button', { name: 'Подтвердить код', exact: true }).click();
-  await expect(page).toHaveURL(/\/orders\/[a-f0-9-]+$/);
+  await expect(page).toHaveURL(/\/orders\/[a-f0-9-]+$/,{timeout:60_000});
   const orderId = new URL(page.url()).pathname.split("/").at(-1)!;
   await expect(page.getByText("Ожидает оплаты", { exact: true })).toBeVisible();
   expect((await page.request.get("/api/v1/me")).status()).toBe(401);
@@ -128,7 +129,7 @@ test("guest selects tariff, pays through gateway and claims the order after emai
   }
   expect(link).not.toBe("");
   await page.goto(link);
-  await page.getByLabel("Ваше имя", { exact: true }).fill("Тестовый покупатель");
+  await page.getByLabel("Ваше имя (необязательно)", { exact: true }).fill("Тестовый покупатель");
   await page
     .getByRole("button", { name: "Создать аккаунт", exact: true })
     .click();

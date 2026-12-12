@@ -1,3 +1,4 @@
+import {checkoutAccount} from "@/lib/account/checkout-summary";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { catalogData } from "@/lib/catalog/server";
@@ -29,6 +30,7 @@ export default async function CheckoutPage({
   const plan = catalog.items.find((p) => p.id === planId);
   if (catalog.mode !== "database" || !plan?.priceId || !plan.purchasable)
     notFound();
+  const account=user?await checkoutAccount(user.id):undefined;
   const query = await searchParams;
   const requestedCountry = typeof query.country === 'string' ? query.country.toUpperCase() : '';
   const returnCountry = plan.coverages?.some(c => c.code === requestedCountry) || plan.code === requestedCountry ? requestedCountry : plan.code;
@@ -68,6 +70,8 @@ export default async function CheckoutPage({
               priceId={plan.priceId}
               email={user?.email}
               enabled={catalog.checkoutEnabled}
+              priceMinor={Math.round(plan.price*100)}
+              account={account}
             />
           </CardContent>
         </Card>

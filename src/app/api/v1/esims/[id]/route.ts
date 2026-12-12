@@ -1,3 +1,4 @@
+import {purchasedTariff,activationDeadline} from '@/lib/fulfillment/presentation';
 import { z } from 'zod';
 import { trafficSummary } from '@/lib/fulfillment/traffic';
 import { getDb } from '@/lib/db/client';
@@ -19,6 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const snapshot = row.orderItem.tariffSnapshot;
     const unlimited = !!snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && snapshot.unlimited === true;
     const traffic = trafficSummary({ allowanceMb: row.orderItem.dataAllowanceMb?.toString() ?? null, usageMb: row.usageMb?.toString() ?? null, daily: row.orderItem.isDaily, unlimited });
-    return jsonPrivate({ traffic, id: row.id, orderId: row.orderItem.orderId, name: row.orderItem.planName, days: row.orderItem.durationDays, deviceId: row.deviceId, ...credentials, activatedAt: row.activatedAt?.toISOString() ?? null, expiresAt: row.expiresAt?.toISOString() ?? null, usageMb: row.usageMb?.toString() ?? null, usageUpdatedAt: row.usageUpdatedAt?.toISOString() ?? null, canQueryUsage: row.orderItem.plan.canQueryUsage && row.supplier === 'tsim', tariff: row.orderItem.tariffSnapshot });
+    const tariff=purchasedTariff(row.orderItem.tariffSnapshot,{...row.orderItem,dataAllowanceMb:row.orderItem.dataAllowanceMb?.toString()??null});
+    return jsonPrivate({ deadline:activationDeadline(row.orderItem.order.paidAt?.toISOString()??null,tariff.activationWindowDays),tariff, traffic, id: row.id, orderId: row.orderItem.orderId, name: row.orderItem.planName, days: row.orderItem.durationDays, deviceId: row.deviceId, ...credentials, activatedAt: row.activatedAt?.toISOString() ?? null, expiresAt: row.expiresAt?.toISOString() ?? null, usageMb: row.usageMb?.toString() ?? null, usageUpdatedAt: row.usageUpdatedAt?.toISOString() ?? null, canQueryUsage: row.orderItem.plan.canQueryUsage && row.supplier === 'tsim' });
   } catch (error) { console.error("esim_read_failed", stage, error instanceof Error ? error.name : "unknown"); return jsonPrivate({ message: 'Данные установки временно недоступны.' }, 503); }
 }

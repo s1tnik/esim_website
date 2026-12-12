@@ -22,6 +22,7 @@ export class AuthError extends Error {
       | "resend_cooldown"
       | "invalid_code"
       | "name_required"
+      | "registration_required"
       | "email_in_use",
   ) {
     super(kind);
@@ -132,10 +133,10 @@ export async function verifyLogin(
     });
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`registration:${challenge.email}`}, 0))`;
     const existing = await tx.user.findUnique({ where: { email: challenge.email }, select: { id: true } });
-    if (!existing && profile?.requireName && (!profile.name?.trim() || profile.name.trim().length > 100)) throw new AuthError('name_required');
+    if (!existing && profile?.requireName && (profile.name?.trim().length ?? 0) > 100) throw new AuthError('name_required');
     const user = await tx.user.upsert({
       where: { email: challenge.email }, update: {},
-      create: { email: challenge.email, ...(profile?.requireName ? { name: profile.name!.trim(), marketingSubscribed: Boolean(profile.marketing), marketingConsentAt: new Date(), marketingConsentVersion: CONSENT_VERSION } : {}) },
+      create: { email: challenge.email, ...(profile?.requireName ? { name: profile.name?.trim() || null, marketingSubscribed: Boolean(profile.marketing), marketingConsentAt: new Date(), marketingConsentVersion: CONSENT_VERSION } : {}) },
       select: userFields,
     });
     if (!existing && profile?.requireName) await tx.consentEvent.create({ data: { userId: user.id, enabled: Boolean(profile.marketing), version: CONSENT_VERSION } });

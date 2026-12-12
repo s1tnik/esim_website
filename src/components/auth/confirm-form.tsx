@@ -1,4 +1,5 @@
 "use client";
+import { accountReturnTo } from "@/lib/account/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -78,7 +79,9 @@ export function ConfirmForm() {
         return;
       }
       sessionStorage.removeItem("esim-login-token");
-      router.replace("/account");
+      const next=accountReturnTo(sessionStorage.getItem("leto-login-next")??undefined);
+      sessionStorage.removeItem("leto-login-next");
+      router.replace(next);
       router.refresh();
     } catch {
       setError("Не удалось связаться с сервером. Попробуйте ещё раз.");
@@ -117,7 +120,7 @@ export function ConfirmForm() {
                 className="h-11 bg-muted/40"
               />
             </div>
-            {preview.isNewAccount && <><div className="space-y-2"><Label htmlFor="link-name">Ваше имя</Label><Input id="link-name" autoComplete="given-name" maxLength={100} required value={name} onChange={e => setName(e.target.value)} /></div><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={marketing} onChange={e => setMarketing(e.target.checked)} />Соглашаюсь получать новости и специальные предложения</label><p className="text-xs text-muted-foreground">Нажимая «Создать аккаунт», принимаю <Link href="/info/offer" className="underline">Договор-оферту</Link> и <Link href="/info/privacy" className="underline">Политику конфиденциальности</Link>.</p></>}
+            {preview.isNewAccount && <><div className="space-y-2"><Label htmlFor="link-name">Ваше имя (необязательно)</Label><Input id="link-name" autoComplete="given-name" maxLength={100} value={name} onChange={e => setName(e.target.value)} /></div><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={marketing} onChange={e => setMarketing(e.target.checked)} />Соглашаюсь получать новости и специальные предложения</label><p className="text-xs text-muted-foreground">Нажимая «Создать аккаунт», принимаю <Link href="/info/offer" className="underline">Договор-оферту</Link> и <Link href="/info/privacy" className="underline">Политику конфиденциальности</Link>.</p></>}
             <p className="m-0 text-xs leading-relaxed text-muted-foreground">
               {preview.isNewAccount
                 ? "Пароль не обязателен. Вы сможете добавить его в настройках после регистрации."

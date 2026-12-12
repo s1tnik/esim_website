@@ -5,13 +5,14 @@ import { countryName, flagFor } from "./countries";
 const en = new Intl.DisplayNames(["en"], { type: "region" });
 const aliases: Record<string, string[]> = {
   TR: ["Турцыя", "Туркие", "Turkey", "Turkiye", "Türkiye"],
-  TH: ["Тайланд", "Thailand"],
+  TH: ["Тайланд", "Thailand", "Thailland"],
   AE: ["ОАЭ", "UAE", "Emirates", "Эмираты", "United Arab Emirates"],
   US: ["США", "USA", "United States", "Америка"],
   GB: ["UK", "Britain", "Англия"],
   KR: ["Южная Корея", "Korea"],
 };
 const labels: Record<string, string> = {
+  "524901": "Москва",
   "745044": "Стамбул",
   "292223": "Дубай",
   "2988507": "Париж",
@@ -100,6 +101,8 @@ export function searchDirections(
   let found = queryCache.get(q);
   if (!found) {
     found = exactIndex.get(q);
+    // An exact country name takes precedence over unrelated city aliases.
+    if(found?.some(entry=>entry.kind==="country"))found=found.filter(entry=>entry.kind==="country");
     if (!found?.length)
       found = entries.filter((e) => e.terms.some((t) => t.startsWith(q)));
     // Treat an adjacent transposition as one typo before the broader fuzzy fallback.

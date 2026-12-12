@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import {FaqLink} from './faq-link';
 import { Smartphone } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
-export function CompatibilityButton({ children = 'Проверить совместимость', className = 'leto-button' }: { children?: ReactNode; className?: string }) {
+export function CompatibilityButton({ children = 'Проверить совместимость', className = 'leto-button', modal=false }: { children?: ReactNode; className?: string; modal?:boolean }) {
+  if(!modal)return <FaqLink questionId="compatibility" className={className}>{children}</FaqLink>;
   return <button type="button" className={className} onClick={() => window.dispatchEvent(new Event('leto-compatibility'))}>{children}</button>;
 }
 export function CompatibilityDialog({ faq }: { faq: { question: string; answer: string } }) {
@@ -19,7 +20,7 @@ export function CompatibilityDialog({ faq }: { faq: { question: string; answer: 
       <Smartphone size={30} />
       <DialogTitle>{faq.question}</DialogTitle>
       <DialogDescription className="whitespace-pre-line leading-relaxed">{faq.answer}</DialogDescription>
-      <Link href="/help/compatibility" className="leto-button pale" onClick={() => setOpen(false)}>Подробная проверка устройства</Link>
+      <FaqLink questionId="compatibility" fullPage className="leto-button pale" onNavigate={()=>setOpen(false)}>Открыть полный ответ</FaqLink>
     </DialogContent>
   </Dialog>;
 }

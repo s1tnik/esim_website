@@ -63,11 +63,12 @@ export async function finishCodeLogin(db: PrismaClient, proof: string, profile?:
     if (!grant) throw new AuthError('invalid_code');
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`registration:${grant.email}`}, 0))`;
     let user = await tx.user.findUnique({ where: { email: grant.email } });
-    if (!user && (!profile?.name.trim() || profile.name.trim().length > 100)) throw new AuthError('name_required');
+    if (!user && !profile) throw new AuthError('registration_required');
+    if (profile && profile.name.trim().length > 100) throw new AuthError('name_required');
     const used = await tx.emailProof.updateMany({ where: { id: grant.id, consumedAt: null }, data: { consumedAt: new Date() } });
     if (used.count !== 1) throw new AuthError('invalid_code');
     if (!user) {
-      user = await tx.user.create({ data: { email: grant.email, name: profile!.name.trim(), marketingSubscribed: profile!.marketing, marketingConsentAt: new Date(), marketingConsentVersion: CONSENT_VERSION } });
+      user = await tx.user.create({ data: { email: grant.email, name: profile!.name.trim() || null, marketingSubscribed: profile!.marketing, marketingConsentAt: new Date(), marketingConsentVersion: CONSENT_VERSION } });
       await tx.consentEvent.create({ data: { userId: user.id, enabled: profile!.marketing, version: CONSENT_VERSION } });
     }
     await tx.order.updateMany({ where: { channel: 'WEBSITE', userId: null, buyerEmail: user.email }, data: { userId: user.id, guestSessionId: null } });
@@ -78,11 +79,11 @@ export async function finishCodeLogin(db: PrismaClient, proof: string, profile?:
   return { user, token, expiresAt };
 }
 export async function updateProfile(db: PrismaClient, userId: string, name: string, marketing: boolean) {
-  if (!name.trim() || name.trim().length > 100) throw new AuthError('name_required');
+  if (name.trim().length > 100) throw new AuthError('name_required');
   await db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    await tx.user.update({ where: { id: userId }, data: { name: name.trim(), marketingSubscribed: marketing, ...((user.marketingSubscribed !== marketing || user.marketingConsentVersion !== CONSENT_VERSION) ? { marketingConsentAt: new Date(), marketingConsentVersion: CONSENT_VERSION } : {}) } });
+    await tx.user.update({ where: { id: userId }, data: { name: name.trim() || null, marketingSubscribed: marketing, ...((user.marketingSubscribed !== marketing || user.marketingConsentVersion !== CONSENT_VERSION) ? { marketingConsentAt: new Date(), marketingConsentVersion: CONSENT_VERSION } : {}) } });
     if (user.marketingSubscribed !== marketing || user.marketingConsentVersion !== CONSENT_VERSION) await tx.consentEvent.create({ data: { userId, enabled: marketing, version: CONSENT_VERSION } });
   });
 }

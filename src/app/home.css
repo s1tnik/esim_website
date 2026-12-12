@@ -87,7 +87,6 @@
   .home-footer-contacts .header-icon { border:1px solid #e0e5ee; border-radius:12px; background:white; width:44px; height:44px; }
   .home-footer-services .home-payment-logos img { width:65px; height:32px; }
   .home-footer .footer-bottom { font-size:12px; line-height:1.7; margin-top:28px; }
-  @media(min-width:701px) { .home-footer-group:not([open])>div { display:grid; } }
   @media(max-width:1100px) and (min-width:701px) {
     .home-countries { grid-template-columns:repeat(4,minmax(0,1fr)); }
     .home-hero h1 { font-size:38px; }
@@ -188,7 +187,7 @@
 }
 @layer base {
   .find-button .search-button-icon { display:none; }
-  @media(min-width:701px) { .home-countries-few { grid-template-columns:repeat(4,minmax(0,1fr)); } .home-footer-group::details-content { content-visibility:visible; display:block; } }
+  @media(min-width:701px) { .home-countries-few { grid-template-columns:repeat(4,minmax(0,1fr)); } }
   @media(max-width:700px) {
     .home-title-mobile em { display:inline-block; white-space:nowrap; }
     .home-hero .find-button .search-button-icon { display:block; }

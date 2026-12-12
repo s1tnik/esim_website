@@ -58,7 +58,7 @@ export class TsimClient {
   }
 
   planInfo(planId: string): Promise<unknown> {
-    return this.request('/tsim/v2/dataplanInfo', 'GET', { channel_dataplan_id: planId });
+    return this.request('/tsim/v2/dataplanInfo', 'GET', { channel_dataplan_id: planId }, 30_000);
   }
 
   async subscribe(input: { planId: string; orderId: string; activationDate?: string }) {

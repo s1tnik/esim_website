@@ -1,6 +1,7 @@
+import {CountryFlag} from '@/components/site/country-flag';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import type { Plan } from '@/lib/catalog';
 import { destinations } from '@/lib/destinations/countries';
 import { DestinationSearch } from '@/components/site/destination-search';
@@ -32,12 +33,12 @@ export function Storefront({ initialPlans, catalogMode, faqItems }: { faqItems: 
     </section>
     <section id="catalog" className="shell home-section">
       <div className="home-heading home-country-heading"><div><h2>Выберите свою eSIM</h2><p>Популярные направления для путешествий</p></div><CompatibilityButton className="leto-button pale home-desktop-compatibility">Проверить совместимость eSIM с моим телефоном</CompatibilityButton></div>
-      <div className={`home-countries ${featured.length <= 8 ? "home-countries-few" : ""}`}>{featured.map((country, i) => <Link className={`home-country ${i >= 5 ? 'home-country-extra' : ''}`} key={country.code} href={`/countries/${country.code.toLowerCase()}`}>
-        {popular.includes(country.code) ? <Image src={`/images/leto/flag-${country.code.toLowerCase()}.webp`} alt="" width={44} height={44} /> : <span aria-hidden="true">{country.flag}</span>}
-        <strong>{country.name}</strong><small>Смотреть тарифы</small>
+      <div className={`home-countries ${featured.length <= 8 ? "home-countries-few" : ""}`}>{featured.map((country, i) => <Link className={`home-country ${i >= 5 ? 'home-country-extra' : ''}`} data-country={country.code} key={country.code} href={`/countries/${country.code.toLowerCase()}`}>
+        <CountryFlag code={country.code}/>
+        <strong>{country.name}</strong><small>Смотреть тарифы</small><ArrowRight className="home-country-arrow" size={18} aria-hidden="true" />
       </Link>)}</div>
       {countries.length === 0 && <p className="empty-note">В каталоге пока нет доступных направлений.</p>}
-      <div className="home-country-actions"><Link className="leto-button" href="/countries">Показать все страны</Link></div>
+      <div className="home-country-actions"><Link className="leto-button" href="/countries">Показать все страны<ArrowRight size={20} aria-hidden="true" /></Link></div>
     </section>
     <HomeBenefits />
     <HomeSteps />
@@ -45,7 +46,7 @@ export function Storefront({ initialPlans, catalogMode, faqItems }: { faqItems: 
     <section id="faq" className="shell home-section home-faq">
       <div className="home-heading"><h2>Вопросы и ответы</h2><p>Всё о покупке, установке и использовании eSIM</p></div>
       <FaqList items={faqItems} />
-      <div className="home-country-actions"><Link className="leto-button" href="/help/faq">Посмотреть остальные ответы</Link></div>
+      <div className="home-country-actions"><Link className="leto-button" href="/help/faq">Посмотреть остальные ответы<ArrowRight size={20} aria-hidden="true" /></Link></div>
     </section>
   </main>;
 }

@@ -68,3 +68,11 @@ test("country totals count unique eligible plans in every covered country", () =
   assert.equal(tariffCount(12), "12 тарифов");
   assert.equal(tariffCount(23), "23 тарифа");
 });
+
+test('country aliases exclude unrelated cities while homonymous cities remain selectable',()=>{
+ const available=new Set(['EG','TH','RU']);
+ assert.deepEqual(searchDirections('Egypt',available).map(item=>item.code),['EG']);
+ assert.deepEqual(searchDirections('Thailland',available).map(item=>item.code),['TH']);
+ assert.equal(searchDirections('Москва',available).find(item=>item.code==='RU')?.name,'Москва');
+ const london=searchDirections('London',available);assert.ok(london.some(item=>item.code==='GB'));assert.ok(london.some(item=>item.code==='CA'));
+});

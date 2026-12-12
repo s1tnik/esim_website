@@ -1,0 +1,10 @@
+import {test,expect} from '@playwright/test';
+test('FAQ category counts, deep links and all eight installation guides work on a phone',async({page})=>{
+ test.setTimeout(180000);await page.setViewportSize({width:390,height:844});
+ await page.goto('/help/faq#traffic');await expect(page.getByRole('navigation',{name:'Разделы вопросов'}).getByRole('button',{name:/Использование/})).toHaveAttribute('aria-pressed','true');await expect(page.locator('#traffic')).toHaveAttribute('open','');
+ await page.getByRole('navigation',{name:'Разделы вопросов'}).getByRole('button',{name:/Решение проблем/}).click();await expect(page.getByRole('region',{name:'Решение проблем'}).locator('details')).toHaveCount(3);
+ await page.goto('/help/installation');for(const device of ['iPhone','Samsung','Huawei','Honor','Xiaomi / Redmi','Vivo','Google Pixel','Другой Android']){
+  await page.getByRole('navigation',{name:'Выберите устройство'}).getByRole('button',{name:device,exact:true}).click();await expect(page.getByRole('heading',{name:`Как установить eSIM: ${device}`,exact:true})).toBeVisible();await page.getByRole('group',{name:'Способ установки'}).getByRole('button',{name:'Вручную',exact:true}).click();await expect(page.getByRole('heading',{name:'Вручную',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Подключите интернет по прилёте',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.getByRole('button',{name:'Выбрать другое устройство',exact:true}).click();
+ }
+ await page.getByRole('navigation',{name:'Выберите устройство'}).getByRole('button',{name:'iPhone',exact:true}).click();await page.getByRole('button',{name:/Увеличить: iPhone/}).first().click();const modal=page.getByRole('dialog');await expect(modal).toBeVisible();await expect.poll(()=>modal.locator('img').evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);await page.keyboard.press('Escape');await expect(modal).toHaveCount(0);
+});

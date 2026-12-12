@@ -18,7 +18,7 @@ test('guide links reject script, data, insecure, malformed and credential URLs w
   for (const url of ['javascript:alert(1)', 'data:text/html,test', 'http://example.test', 'not a URL', 'https://user:pass@example.test']) assert.equal(contentPayload.safeParse({ ...guide, sections: [{ ...guide.sections[0], link: { label: 'Link', url } }] }).success, false);
 });
 test('public and preview renderer escape raw HTML as text instead of executing it', () => {
-  const guide = defaultContent('installation'); if (guide.kind !== 'guide') throw new Error(); guide.sections[0].paragraphs = ['<img src=x onerror=alert(1)>'];
+  const guide = defaultContent('installation'); if (guide.kind !== 'guide') throw new Error(); guide.sections=[{...guide.sections[0],id:'generic',paragraphs:['<img src=x onerror=alert(1)>']}];
   const html = renderToStaticMarkup(createElement(ContentBody, { content: guide })); assert.equal(html.includes('<img src=x'), false); assert.ok(html.includes('&lt;img'));
   const faq = defaultContent('faq'); if (faq.kind !== 'faq') throw new Error(); faq.items[0].answer = '<script>alert(1)</script>';
   assert.ok(renderToStaticMarkup(createElement(ContentBody, { content: faq })).includes('&lt;script&gt;'));

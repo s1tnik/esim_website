@@ -1,0 +1,7 @@
+import {z} from 'zod';
+import {currentUser,jsonPrivate,checkOrigin,readAuthJson} from '@/lib/auth/http';
+import {getDb} from '@/lib/db/client';
+import {ownedFeedback,saveFeedback,FeedbackError} from '@/lib/account/feedback';
+function failure(error:unknown){if(error instanceof FeedbackError)return jsonPrivate({message:error.kind==='not_found'?'Покупка не найдена.':error.kind==='not_used'?'Отзыв можно оставить после использования eSIM.':'Выберите оценку от 1 до 5 и проверьте комментарий.'},error.kind==='not_found'?404:400);return jsonPrivate({message:'Не удалось сохранить отзыв. Повторите попытку.'},503);}
+export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}){try{const user=await currentUser();if(!user)return jsonPrivate({message:'Войдите в аккаунт.'},401);const{id}=await params;if(!z.uuid().safeParse(id).success)return jsonPrivate({message:'Покупка не найдена.'},404);return jsonPrivate(await ownedFeedback(getDb(),user.id,id));}catch(error){return failure(error);}}
+export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){try{if(!checkOrigin(request))return jsonPrivate({message:'Запрос отклонён.'},403);const user=await currentUser();if(!user)return jsonPrivate({message:'Войдите в аккаунт.'},401);const{id}=await params;if(!z.uuid().safeParse(id).success)return jsonPrivate({message:'Покупка не найдена.'},404);return jsonPrivate({feedback:await saveFeedback(getDb(),user.id,id,await readAuthJson(request,12288))});}catch(error){return failure(error);}}

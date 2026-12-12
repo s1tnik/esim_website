@@ -1,4 +1,5 @@
 "use client";
+import { accountReturnTo } from "@/lib/account/navigation";
 import { CodeLogin } from "./code-login";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,7 +17,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
+export function LoginForm({ defaultEmail = "", next }: { defaultEmail?: string; next?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState("");
@@ -45,8 +46,9 @@ export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
         setMessage(data.message ?? "Не удалось войти. Попробуйте позже.");
         return;
       }
+      if (method === "link") sessionStorage.setItem("leto-login-next",accountReturnTo(next));
       if (method === "password") {
-        router.replace("/account");
+        router.replace(accountReturnTo(next));
         router.refresh();
       } else
         setMessage(
@@ -83,7 +85,7 @@ export function LoginForm({ defaultEmail = "" }: { defaultEmail?: string }) {
             <TabsTrigger value="link">По ссылке</TabsTrigger>
             <TabsTrigger value="password">С паролем</TabsTrigger>
           </TabsList>
-          <TabsContent value="code"><CodeLogin defaultEmail={defaultEmail} /></TabsContent>
+          <TabsContent value="code"><CodeLogin defaultEmail={defaultEmail} next={next} /></TabsContent>
           <TabsContent value="link">
             <form className="space-y-5" onSubmit={(e) => submit(e, "link")}>
               <div className="space-y-2">

@@ -23,7 +23,7 @@ export function CountryCatalog({ countries }: { countries: Destination[] }) {
           </button>
         ))}
       </div>
-      <p className="quiet-label">По алфавиту · {visible.length} направлений</p>
+      <p className="quiet-label">По алфавиту · {visible.length} {new Intl.PluralRules("ru").select(visible.length)==="one"?"направление":new Intl.PluralRules("ru").select(visible.length)==="few"?"направления":"направлений"}</p>
       <div className="country-grid country-grid-small">
         {visible.map((country) => (
           <CountryCard key={country.code} country={country} />

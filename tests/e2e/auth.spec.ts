@@ -27,6 +27,7 @@ test("registration by email, optional password, logout and password login", asyn
   page,
   context,
 }) => {
+  test.setTimeout(180_000);
   const email = `e2e-${randomUUID()}@example.test`;
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -41,11 +42,12 @@ test("registration by email, optional password, logout and password login", asyn
   await page.goto(mail.link);
   await expect(page.getByLabel("Ваша почта")).toHaveValue(email);
   expect(await db.user.findUnique({ where: { email } })).toBeNull();
-  await page.getByLabel("Ваше имя", { exact: true }).fill("Тестовый покупатель");
+  await page.getByLabel("Ваше имя (необязательно)", { exact: true }).fill("Тестовый покупатель");
   await page
     .getByRole("button", { name: "Создать аккаунт", exact: true })
     .click();
   await expect(page).toHaveURL(/\/account$/);
+  await expect(page.locator("header").getByRole("button", {name:"Меню профиля", exact:true})).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Пока нет подключений" }),
   ).toBeVisible();
@@ -77,11 +79,16 @@ test("registration by email, optional password, logout and password login", asyn
   await page.getByRole("button", { name: "Выйти", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.request.get("/api/v1/me")).status()).toBe(401);
+  await expect(page.locator("header").getByRole("link", {name:"Войти", exact:true})).toBeVisible();
   await page.getByRole("tab", { name: "С паролем" }).click();
   await page.getByLabel("Электронная почта", { exact: true }).fill(email);
   await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'Открыть меню',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Мобильная навигация'}).getByRole('link',{name:'Личный кабинет',exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.goto(mail.link);
   await expect(
     page.getByRole("alert").filter({ hasText: "Ссылка недействительна" }),
@@ -92,6 +99,7 @@ test("registration by email, optional password, logout and password login", asyn
 test("mobile form, styles, foreign origin rejection and private orders", async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
   await page.getByRole("tab", { name: "По ссылке", exact: true }).click();

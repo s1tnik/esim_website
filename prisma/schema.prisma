@@ -66,6 +66,7 @@ enum EmailCodePurpose {
 }
 
 model User {
+  feedback Feedback[]
   supplierCatalogSyncs SupplierCatalogSync[]
   supplierCostReviews SupplierCostReview[]
   supportThreads SupportThread[] @relation("SupportBuyer")
@@ -219,6 +220,7 @@ model Order {
 
 // One row per purchased unit: quantity 3 = three rows and three independent fulfillments.
 model OrderItem {
+  feedback Feedback?
   refundClaim RefundClaim?
   id                 String    @id @default(uuid()) @db.Uuid
   orderId            String    @db.Uuid
@@ -910,4 +912,21 @@ model SupplierCostReview {
   requestKey String @unique @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([planId, revision])
+}
+
+// Private post-use feedback. Never published as storefront reviews.
+model Feedback {
+  id String @id @default(uuid()) @db.Uuid
+  orderItemId String @unique @db.Uuid
+  userId String @db.Uuid
+  rating Int
+  comment String @default("") @db.VarChar(2000)
+  tariffName String @db.VarChar(500)
+  countryNames String[] @default([])
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  orderItem OrderItem @relation(fields:[orderItemId],references:[id],onDelete:Restrict)
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  @@index([userId])
+  @@index([createdAt])
 }

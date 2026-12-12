@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { PrismaClient, Prisma } from '@/generated/prisma/client';
 import { supplierOwner, SupplierCatalogError } from './sync';
-export const supplierQuery = z.object({ q: z.string().trim().max(100).default(''), state: z.enum(['all','changed','unavailable']).default('all'), page: z.coerce.number().int().min(1).max(1000).default(1) }).strict();
+export const supplierQuery = z.object({ q: z.string().trim().max(100).default(''), state: z.enum(['all','changed','unavailable']).default('all'), page: z.coerce.number().int().min(1).max(5000).default(1) }).strict();
 const syncSelect = { id: true, status: true, total: true, received: true, pages: true, createdAt: true, finishedAt: true, failureCode: true } as const;
 export const supplierPlanSelect = {
   id: true, letoCode: true, supplierPlanId: true, name: true, supplierName: true,
@@ -11,7 +11,7 @@ export const supplierPlanSelect = {
 } satisfies Prisma.PlanSelect;
 export type SupplierPriceRow = Prisma.PlanGetPayload<{ select: typeof supplierPlanSelect }>;
 function where(db: PrismaClient, input: z.infer<typeof supplierQuery>): Prisma.PlanWhereInput {
-  return { supplier: 'tsim',
+  return { supplier: 'tsim', letoCode: { not: null },
     ...(input.q ? { OR: ['name','supplierName','supplierPlanId','letoCode'].map(key => ({ [key]: { contains: input.q, mode: 'insensitive' } })) } : {}),
     ...(input.state === 'changed' ? { costRevision: { gt: db.plan.fields.costReviewedRevision } } : {}),
     ...(input.state === 'unavailable' ? { supplierActive: false, lastSyncedAt: { not: null } } : {}),
@@ -31,11 +31,11 @@ export async function supplierCatalogView(db: PrismaClient, actorId: string, raw
   return db.$transaction(async tx => {
     await supplierOwner(tx, actorId);
     const [total, rows, latest, successful] = await Promise.all([
-      tx.plan.count({ where: filter }), tx.plan.findMany({ where: filter, select: supplierPlanSelect, orderBy: { supplierPlanId: 'asc' }, take: 50, skip: (input.page-1)*50 }),
+      tx.plan.count({ where: filter }), tx.plan.findMany({ where: filter, select: supplierPlanSelect, orderBy: { supplierPlanId: 'asc' }, take: 10, skip: (input.page-1)*10 }),
       tx.supplierCatalogSync.findFirst({ orderBy: { createdAt: 'desc' }, select: syncSelect }),
       tx.supplierCatalogSync.findFirst({ where: { status: 'SUCCEEDED' }, orderBy: { finishedAt: 'desc' }, select: syncSelect }),
     ]);
-    return { total, page: input.page, pageSize: 50, rows: rows.map(supplierRow), latest, successful };
+    return { total, page: input.page, pageSize: 10, rows: rows.map(supplierRow), latest, successful };
   }, { isolationLevel: 'RepeatableRead' });
 }
 export async function supplierExportRows(db: PrismaClient, actorId: string, raw: unknown) {

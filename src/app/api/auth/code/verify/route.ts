@@ -31,7 +31,9 @@ export async function POST(request: Request) {
         response.cookies.set(SESSION_COOKIE, session.token, cookieOptions(session.expiresAt));
         return response;
       } catch (error) {
-        if (error instanceof AuthError && error.kind === 'name_required') return jsonPrivate({ requiresName: true, proof: verified.proof, email: verified.email });
+        // Keep the old registration-step flag for tabs opened before the update.
+        // The name itself is optional in the current form and server validator.
+        if (error instanceof AuthError && error.kind === 'registration_required') return jsonPrivate({ requiresRegistration: true, requiresName: true, proof: verified.proof, email: verified.email });
         throw error;
       }
     }

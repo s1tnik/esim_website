@@ -129,7 +129,7 @@ test("migration deploy can run twice without changing existing data", async () =
   const migrations = await db.$queryRaw<
     Array<{ count: bigint }>
   >`SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL`;
-  assert.equal(Number(migrations[0].count), 16);
+  assert.equal(Number(migrations[0].count), 17);
 });
 
 test("database rejects orphaned order items and invalid money", async () => {
@@ -915,7 +915,7 @@ test('email codes require valid proof, record failed attempts and cannot be cons
   const results = await Promise.allSettled([1, 2].map(() => verifyEmailCode(db, { challengeId: next.challengeId, code, purpose: 'LOGIN', binding: 'login' })));
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
   const proof = (results.find(r => r.status === 'fulfilled') as PromiseFulfilledResult<{ proof: string }>).value.proof;
-  await assert.rejects(finishCodeLogin(db, proof), error => error instanceof AuthError && error.kind === 'name_required');
+  await assert.rejects(finishCodeLogin(db, proof), error => error instanceof AuthError && error.kind === 'registration_required');
   const session = await finishCodeLogin(db, proof, { name: 'Анна', marketing: false });
   assert.equal(session.user.name, 'Анна');
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: session.user.id } })).marketingSubscribed, false);
@@ -1992,6 +1992,7 @@ test('supplier price review is owner-only, idempotent and cannot clear a newer c
  const {reviewSupplierPrice,supplierCatalogView,supplierExportRows}=await import('../../src/lib/supplier/admin');const {importTsimCatalogPage}=await import('../../src/lib/supplier/import-catalog');const owner=await contentOwner(),p=supplierPlan();await importTsimCatalogPage(db,supplierPage([p]));await importTsimCatalogPage(db,supplierPage([{...p,price:'2.000'}]));
  const row=await db.plan.findUniqueOrThrow({where:{supplier_supplierPlanId:{supplier:'tsim',supplierPlanId:p.channel_dataplan_id}}}),input={planId:row.id,revision:row.costRevision,requestKey:randomUUID()};
  const support=await db.user.create({data:{email:`${randomUUID()}@example.test`,role:'SUPPORT'}});for(const action of [()=>reviewSupplierPrice(db,support.id,input),()=>supplierCatalogView(db,support.id,{}),()=>supplierExportRows(db,support.id,{})])await assert.rejects(action());
+ await db.plan.update({where:{id:row.id},data:{letoCode:'TEST-'+randomUUID()}});
  assert.ok((await supplierCatalogView(db,owner.id,{q:p.channel_dataplan_id,state:'changed'})).rows[0].changed);
  await reviewSupplierPrice(db,owner.id,input);await reviewSupplierPrice(db,owner.id,input);assert.equal(await db.supplierCostReview.count({where:{planId:row.id}}),1);
  await importTsimCatalogPage(db,supplierPage([{...p,price:'2.000',currency:'EUR'}]));
@@ -2014,6 +2015,7 @@ test('supplier workbook exports exact decimal strings, SKU/currency/timestamps a
  const {supplierExportRows}=await import('../../src/lib/supplier/admin');const {supplierWorkbook}=await import('../../src/lib/supplier/workbook');const {runSupplierSync}=await import('../../src/lib/supplier/sync');const ExcelJS=(await import('exceljs')).default;
  const owner=await contentOwner(),p=supplierPlan(),job=await newSupplierJob(owner.id);
  await runSupplierSync(db,supplierSettings,job.id,async()=>supplierPage([{...p,channel_dataplan_name:'=HYPERLINK("https://invalid.test","bad")',price:'12.345678'}]));
+ await db.plan.update({where:{supplier_supplierPlanId:{supplier:'tsim',supplierPlanId:p.channel_dataplan_id}},data:{letoCode:'TEST-'+randomUUID()}});
  const data=await supplierExportRows(db,owner.id,{q:p.channel_dataplan_id});assert.equal(data.rows.length,1);
  const file=await supplierWorkbook(data.rows,data.successful.finishedAt!);await assert.rejects((await import('../../src/lib/admin/catalog-workbook')).readRetailWorkbook(file));
  const book=new ExcelJS.Workbook();await book.xlsx.load(file as never);const sheet=book.worksheets[0];assert.equal(sheet.getCell('B4').text,p.channel_dataplan_id);assert.equal(sheet.getCell('F4').text,'12.345678');assert.equal(sheet.getCell('G4').text,'USD');assert.equal(sheet.getCell('C4').type,ExcelJS.ValueType.String);assert.equal(sheet.getCell('C4').formula,undefined);assert.equal(await db.price.count({where:{planId:data.rows[0].id}}),0);
@@ -2029,4 +2031,19 @@ test('retail workbook cannot replace the supplier identity of a LETO code and so
  const code='LOCK-'+randomUUID().slice(0,8);await db.plan.update({where:{id:plan.id},data:{letoCode:code}});
  const row={letoCode:code,supplier:'tsim',supplierPlanId:randomUUID().replaceAll('-',''),coverages:[{code:'AF',operators:[]}],name:'New identity',description:null,durationDays:7,dataAllowanceMb:'1024',isDaily:false,unlimited:false,amountMinor:10000,published:true,networkTypes:[],activationWindowDays:null,hotspotAllowed:null,highSpeedDailyMb:null,throttledSpeedValue:null,throttledSpeedUnit:null};
  await assert.rejects(stageCatalog(db,owner.id,await retailWorkbook([row]),'wrong-identity.xlsx'));assert.equal((await db.plan.findUniqueOrThrow({where:{id:plan.id}})).supplierPlanId,p.channel_dataplan_id);assert.equal((await db.country.findUniqueOrThrow({where:{code:'AF'}})).region,'Азия');
+});
+
+test('blank optional registration name works for both proofs and links without skipping consent',async()=>{
+ const email=`nameless-${randomUUID()}@example.test`;let code='';const issued=await requestEmailCode(db,{email,purpose:'LOGIN',binding:'login'},async(_,value)=>{code=value;});const verified=await verifyEmailCode(db,{...issued,code,purpose:'LOGIN',binding:'login'});const session=await finishCodeLogin(db,verified.proof,{name:'   ',marketing:false});assert.equal(session.user.name,null);assert.equal(await db.consentEvent.count({where:{userId:session.user.id,enabled:false}}),1);await updateProfile(db,session.user.id,'',false);assert.equal((await db.user.findUniqueOrThrow({where:{id:session.user.id}})).name,null);
+ let linkToken='';await requestLogin(db,`blank-link-${randomUUID()}@example.test`,async(_,value)=>{linkToken=value;});const linked=await verifyLogin(db,linkToken,undefined,{name:'',marketing:false,requireName:true});assert.equal((await db.user.findUniqueOrThrow({where:{id:linked.user.id}})).name,null);
+});
+
+test('private feedback requires the owned used profile, is editable without duplicates and snapshots public tariff details',async()=>{
+ const {saveFeedback,ownedFeedback}=await import('../../src/lib/account/feedback');
+ const user=await db.user.create({data:{email:`feedback-${randomUUID()}@example.test`}}),other=await db.user.create({data:{email:`other-feedback-${randomUUID()}@example.test`}}),plan=await db.plan.create({data:{supplierPlanId:randomUUID(),name:'Тариф отзыва',durationDays:7}});
+ const order=await db.order.create({data:{userId:user.id,paidAt:new Date(),status:'DELIVERED',totalMinor:10000,items:{create:{planId:plan.id,planName:'Купленный тариф',supplierPlanId:plan.supplierPlanId,position:0,unitPriceMinor:10000,durationDays:7,isDaily:false,tariffSnapshot:{coverages:[{name:'Турция',code:'TR',operators:[]}]}}}} ,include:{items:true}});
+ const esim=await db.esim.create({data:{orderItemId:order.items[0].id,supplier:'mock',supplierAccountId:'local',deviceId:randomUUID(),credentialsEncrypted:Buffer.from('opaque-test-fixture'),encryptionKeyVersion:'v1'}});
+ await assert.rejects(saveFeedback(db,user.id,esim.id,{rating:5,comment:'До использования'}));await db.esim.update({where:{id:esim.id},data:{activatedAt:new Date(),usageMb:10}});
+ await assert.rejects(saveFeedback(db,other.id,esim.id,{rating:5,comment:'Чужой профиль'}));await assert.rejects(ownedFeedback(db,other.id,esim.id));await assert.rejects(saveFeedback(db,user.id,esim.id,{rating:6,comment:''}));
+ await saveFeedback(db,user.id,esim.id,{rating:5,comment:'Хорошая связь'});await saveFeedback(db,user.id,esim.id,{rating:4,comment:'Обновлённый отзыв'});assert.equal(await db.feedback.count({where:{orderItemId:order.items[0].id}}),1);const saved=await db.feedback.findUniqueOrThrow({where:{orderItemId:order.items[0].id}});assert.equal(saved.rating,4);assert.deepEqual(saved.countryNames,['Турция']);assert.equal(saved.tariffName,'Купленный тариф');assert.equal((await ownedFeedback(db,user.id,esim.id)).feedback?.comment,'Обновлённый отзыв');
 });

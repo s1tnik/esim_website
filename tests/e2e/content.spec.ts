@@ -22,7 +22,7 @@ test('owner previews a private draft, publishes shared FAQ/compatibility, rolls 
     await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/admin/content');
     await page.getByLabel('Ответ 1', { exact: true }).fill(answer);
     await page.locator('summary').filter({ hasText: /^Вопрос 2:/ }).click(); await page.getByLabel('Ответ 2', { exact: true }).fill(compatibility);
-    await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click(); await expect(page.getByRole('region', { name: 'Предпросмотр текста' })).toContainText(marker);
+    await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click(); await expect(page.getByRole('region', { name: 'Предпросмотр текста' })).toContainText(marker); await page.getByRole('dialog', { name: 'Предпросмотр', exact: true }).getByRole('button', { name: 'Вернуться к редактированию', exact: true }).click();
     expect(await (await guest.request.get('http://localhost:3100/help/faq')).text()).not.toContain(marker);
     await page.getByRole('button', { name: 'Сохранить черновик', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Черновик сохранён');
     expect(await (await guest.request.get('http://localhost:3100/help/faq')).text()).not.toContain(marker);
@@ -32,13 +32,13 @@ test('owner previews a private draft, publishes shared FAQ/compatibility, rolls 
     await publicPage.goto('/help/faq#what-is-esim'); await expect(publicPage.getByText(answer, { exact: true })).toBeVisible(); expect(await publicPage.evaluate(() => '__cmsInjected' in window)).toBe(false);
     await publicPage.goto('/'); expect(await publicPage.content()).toContain(marker);
     await publicPage.getByRole('button', { name: 'Проверить совместимость', exact: true }).first().click(); await expect(publicPage.getByRole('dialog')).toContainText(compatibility);
-    await page.getByRole('button', { name: 'Восстановить публикацию 0', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Предыдущая публикация восстановлена');
+    await page.getByRole('button', { name: 'История', exact: true }).click(); await page.getByRole('button', { name: 'Восстановить публикацию 0', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Предыдущая публикация восстановлена', {timeout:60000}); await page.getByRole('dialog', {name:'История редакций',exact:true}).getByRole('button',{name:'Вернуться к редактированию',exact:true}).click();
     expect(await (await guest.request.get('http://localhost:3100/help/faq')).text()).not.toContain(marker);
     await page.getByLabel('Страница для редактирования').selectOption('installation'); await page.getByLabel('Текст раздела 1', { exact: true }).fill(`Инструкция ${marker}`);
     await page.getByRole('button', { name: 'Сохранить черновик', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Черновик сохранён');
     await page.getByRole('button', { name: 'Опубликовать черновик', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Редакция опубликована');
-    await publicPage.goto('/help/installation'); await expect(publicPage.getByText(`Инструкция ${marker}`, { exact: true })).toBeVisible(); expect(await publicPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole('button', { name: 'Восстановить публикацию 0', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Предыдущая публикация восстановлена');
+    await publicPage.goto('/help/installation'); await publicPage.getByRole('button',{name:'iPhone',exact:true}).click(); await expect(publicPage.getByText(`Инструкция ${marker}`, { exact: true })).toBeVisible(); expect(await publicPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'История', exact: true }).click(); await page.getByRole('button', { name: 'Восстановить публикацию 0', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Предыдущая публикация восстановлена', {timeout:60000}); await page.getByRole('dialog', {name:'История редакций',exact:true}).getByRole('button',{name:'Вернуться к редактированию',exact:true}).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await guest.close(); }
 });

@@ -10,5 +10,5 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 export default async function InfoPage({ params }: { params: Promise<{ slug: string }> }) {
   const key = infoKey((await params).slug); if (!key) notFound(); const page = await publicContent(key);
-  return <main className="shell content-page reading-page"><span className="eyebrow">LETO eSIM</span><h1>{page.title}</h1><p className="page-intro whitespace-pre-line">{page.intro}</p><ContentBody content={page} /><div className="help-links"><Link className="leto-button" href="/countries">Страны и тарифы</Link><SupportButton className="leto-button pale">Поддержка</SupportButton></div></main>;
+  return <main className="shell content-page reading-page"><span className="eyebrow">LETO eSIM</span><h1>{page.title}</h1><p className="page-intro whitespace-pre-line">{page.intro}</p><ContentBody content={page} />{(key==='contacts'||key==='seller')&&<a href="mailto:info@esimleto.ru" className="leto-button pale mt-5">Написать на info@esimleto.ru</a>}<div className="help-links"><Link className="leto-button" href="/countries">Страны и тарифы</Link><SupportButton className="leto-button pale">Поддержка</SupportButton></div></main>;
 }

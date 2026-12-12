@@ -1,3 +1,6 @@
+import {trafficLabel} from "@/lib/fulfillment/presentation";
+import {AccountTabs} from "@/components/account-tabs";
+import {accountSection,accountHref} from "@/lib/account/navigation";
 import { loyaltyAccount } from "@/lib/loyalty/account";
 import { LoyaltyPanel } from "@/components/loyalty-panel";
 import Link from "next/link";
@@ -32,13 +35,14 @@ import {
   TableCell,
 } from "@/components/ui/table";
 
-export default async function Account() {
+export default async function Account({searchParams}:{searchParams:Promise<{tab?:string}>}) {
+  const params=await searchParams, section=accountSection(params.tab);
   const db = getDb();
   const session = await sessionInfo(
     db,
     (await cookies()).get(SESSION_COOKIE)?.value,
   );
-  if (!session) redirect("/login");
+  if (!session) redirect(params.tab?`/login?next=${encodeURIComponent(accountHref(section))}`:"/login");
   const [orders, credentials, esims, loyalty] = await Promise.all([
     ownedOrders(db, session.user.id),
     db.user.findUniqueOrThrow({
@@ -62,7 +66,7 @@ export default async function Account() {
         </div>
         <div className="flex flex-wrap gap-3"><Button asChild variant="outline"><Link href="/account/support">Мои обращения</Link></Button><LogoutButton /></div>
       </div>
-      <Tabs defaultValue="esims" className="gap-6">
+      <AccountTabs section={section}>
         <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger value="esims">
             <Smartphone />
@@ -87,7 +91,7 @@ export default async function Account() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {esims.length > 0 ? <div className="grid gap-4 md:grid-cols-2">{esims.map(esim => <article key={esim.id} className="rounded-xl border border-border p-5"><h2 className="text-lg font-semibold">{esim.name}</h2><p className="text-sm text-muted-foreground">{esim.days} дней · Данные установки готовы</p><Button asChild><Link href={`/esims/${esim.id}`}>Открыть eSIM</Link></Button></article>)}</div> : <div className="flex flex-col items-center rounded-xl bg-muted/40 px-5 py-12 text-center">
+              {esims.length > 0 ? <div className="space-y-8">{[false,true].map(completed=>{const group=esims.filter(esim=>esim.state.completed===completed);return group.length>0&&<section key={String(completed)} aria-label={completed?'Завершённые eSIM':'Мои подключения'}><h2 className="mb-4 text-xl font-semibold">{completed?'Завершённые eSIM':'Мои подключения'}</h2><div className="grid gap-4 md:grid-cols-2">{group.map(esim=><article key={esim.id} className="space-y-3 rounded-xl border p-5"><Badge variant="secondary">{esim.state.label}</Badge><h3 className="text-lg font-semibold">{esim.name}</h3><p className="text-sm">{esim.country} · {esim.days} дней</p>{esim.activatedAt&&!esim.traffic.daily&&!esim.traffic.unlimited&&<p>Осталось: {trafficLabel(esim.traffic.remainingMb)}</p>}{esim.expiresAt&&<p className="text-sm">Действует до: {dateLabel(esim.expiresAt)}</p>}{esim.usageUpdatedAt&&<p className="text-xs text-muted-foreground">Обновлено: {dateLabel(esim.usageUpdatedAt)}</p>}<Button asChild variant={completed?'outline':'default'}><Link href={esim.canOpen?`/esims/${esim.id}`:`/account/orders/${esim.orderId}`}>{esim.canOpen?(completed?'Открыть eSIM':esim.activatedAt?'Посмотреть остаток':'Установить eSIM'):'Открыть заказ'}</Link></Button></article>)}</div></section>})}</div> : <div className="flex flex-col items-center rounded-xl bg-muted/40 px-5 py-12 text-center">
                 <Smartphone className="mb-4 size-10 text-foreground" />
                 <h2 className="m-0 text-xl tracking-tight">
                   {orders.length
@@ -181,7 +185,7 @@ export default async function Account() {
             </CardContent>
           </Card>
         </TabsContent>
-      </Tabs>
+      </AccountTabs>
     </main>
   );
 }
