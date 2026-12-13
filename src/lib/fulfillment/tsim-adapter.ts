@@ -1,6 +1,6 @@
 import 'server-only';
 import { TsimClient } from '@/lib/supplier/tsim';
-import { tsimSandboxConfig, tsimProductionConfig, type TsimConfig } from '@/lib/supplier/config';
+import { tsimSandboxConfig, tsimProductionConfig, tsimCatalogConfig, TSIM_PRODUCTION_URL, type TsimConfig } from '@/lib/supplier/config';
 import type { FulfillmentSupplier, SupplierProfile } from './supplier';
 import { MockSupplier } from './supplier';
 import { credentialsSchema } from './credentials';
@@ -34,7 +34,7 @@ class TsimSupplier implements FulfillmentSupplier {
       try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === host && !url.username && !url.password ? url.href : null; }
       catch { return null; }
     };
-    return { topupId, deviceId: result.device_ids[0], credentials: credentialsSchema.parse({ lpa: result.lpa_str[0], mode: this.profileMode, iosInstallUrl: installUrl(result.ios_esim_install_link?.[0], 'esimsetup.apple.com'), androidInstallUrl: installUrl(result.android_esim_install_link?.[0], 'esimsetup.android.com') }) };
+    return { topupId, deviceId: result.device_ids[0], orderReference: typeof result.custom_order_no === 'string' ? result.custom_order_no : undefined, credentials: credentialsSchema.parse({ lpa: result.lpa_str[0], mode: this.profileMode, iosInstallUrl: installUrl(result.ios_esim_install_link?.[0], 'esimsetup.apple.com'), androidInstallUrl: installUrl(result.android_esim_install_link?.[0], 'esimsetup.android.com') }) };
   }
 }
 export class TsimSandboxSupplier extends TsimSupplier {
@@ -56,4 +56,19 @@ export function fulfillmentSupplier(): FulfillmentSupplier {
   // Current worker accepts test payments only. Never let a simulator payment fund real procurement.
   if (process.env.SUPPLIER_MODE === 'tsim-production') throw new Error('PRODUCTION_PAYMENT_PIPELINE_NOT_READY');
   throw new Error('SUPPLIER_DISABLED');
+}
+
+export function tsimOrderReader(accountId?: string): Pick<FulfillmentSupplier, 'accountId' | 'profile' | 'reconcile'> {
+  const sources = [
+    () => tsimProductionConfig({ ...process.env, TSIM_ALLOW_PURCHASES: 'false' }),
+    () => tsimCatalogConfig(),
+  ];
+  for (const source of sources) {
+    let config;
+    try { config = source(); } catch { continue; }
+    if (config.baseUrl === TSIM_PRODUCTION_URL && (!accountId || accountId === config.account)) {
+      return new TsimSupplier({ ...config, allowPurchases: false }, 'tsim-production');
+    }
+  }
+  throw new Error('SUPPLIER_READ_NOT_CONFIGURED');
 }

@@ -2078,3 +2078,46 @@ test('private feedback requires the owned used profile, is editable without dupl
  await assert.rejects(saveFeedback(db,other.id,esim.id,{rating:5,comment:'Чужой профиль'}));await assert.rejects(ownedFeedback(db,other.id,esim.id));await assert.rejects(saveFeedback(db,user.id,esim.id,{rating:6,comment:''}));
  await saveFeedback(db,user.id,esim.id,{rating:5,comment:'Хорошая связь'});await saveFeedback(db,user.id,esim.id,{rating:4,comment:'Обновлённый отзыв'});assert.equal(await db.feedback.count({where:{orderItemId:order.items[0].id}}),1);const saved=await db.feedback.findUniqueOrThrow({where:{orderItemId:order.items[0].id}});assert.equal(saved.rating,4);assert.deepEqual(saved.countryNames,['Турция']);assert.equal(saved.tariffName,'Купленный тариф');assert.equal((await ownedFeedback(db,user.id,esim.id)).feedback?.comment,'Обновлённый отзыв');
 });
+
+test('staff binds a verified TSim profile once and resends only the email', async () => {
+  const { staffOrders, retryStaffJob } = await import('../../src/lib/admin/orders');
+  const { bindStaffProfile } = await import('../../src/lib/admin/bind-profile');
+  const { CredentialVault } = await import('../../src/lib/fulfillment/credentials');
+  const sale = await paidFulfillmentFixture(), other = await paidFulfillmentFixture();
+  const owner = await db.user.create({ data: { email: `${randomUUID()}@example.test`, role: 'ADMIN' } });
+  const support = await db.user.create({ data: { email: `${randomUUID()}@example.test`, role: 'SUPPORT' } });
+  for (const purchase of [sale, other]) {
+    await db.payment.updateMany({ where: { orderId: purchase.order.id }, data: { testMode: false } });
+  }
+  const customerEmail = `${randomUUID()}@example.test`;
+  await db.order.update({ where: { id: sale.order.id }, data: { buyerEmail: customerEmail, paidAt: new Date(Date.now() - 6 * 60000) } });
+  const ownerSearch = await staffOrders(db, 'ADMIN', 'all', customerEmail.toUpperCase());
+  assert.equal(ownerSearch[0]?.id, sale.order.id);
+  assert.deepEqual(await staffOrders(db, 'SUPPORT', 'all', customerEmail), []);
+  assert.equal((await staffOrders(db, 'SUPPORT', 'all', sale.order.id.slice(0, 8)))[0]?.id, sale.order.id);
+  assert.ok((await staffOrders(db, 'ADMIN')).some(order => order.id === sale.order.id && order.items[0].attention.length === 1));
+
+  const deviceId = randomUUID();
+  const credentials = { lpa: 'LPA:1$example.test$private-test-code', mode: 'tsim-production' as const, iosInstallUrl: null, androidInstallUrl: null };
+  const reader = { accountId: 'live-tsim-test',
+    reconcile: async () => { throw new Error('Manual binding must use supplied topup'); },
+    profile: async (topupId: string) => ({ topupId, deviceId, credentials }),
+  };
+  const vault = new CredentialVault({ v1: Buffer.alloc(32, 7) }, 'v1');
+  await assert.rejects(bindStaffProfile(db, support.id, sale.item.id, 'existing-topup', () => reader, vault), /FORBIDDEN/);
+  const bind = () => bindStaffProfile(db, owner.id, sale.item.id, 'existing-topup', () => reader, vault);
+  const result = await Promise.allSettled([bind(), bind()]);
+  assert.equal(result.filter(outcome => outcome.status === 'fulfilled').length, 1);
+  assert.equal(await db.esim.count({ where: { orderItemId: sale.item.id } }), 1);
+  assert.equal(await db.outbox.count({ where: { aggregateId: sale.item.id, topic: 'deliver.esim' } }), 1);
+  assert.equal((await db.order.findUniqueOrThrow({ where: { id: sale.order.id } })).status, 'DELIVERED');
+  assert.equal((await db.outbox.findFirstOrThrow({ where: { aggregateId: sale.item.id, topic: 'fulfill.test' } })).status, 'COMPLETED');
+  await assert.rejects(bindStaffProfile(db, owner.id, other.item.id, 'another-topup', () => reader, vault), /DUPLICATE_PROFILE/);
+  assert.equal(await db.esim.count({ where: { orderItemId: other.item.id } }), 0);
+
+  await db.delivery.updateMany({ where: { orderItemId: sale.item.id }, data: { status: 'SENT', sentAt: new Date() } });
+  await db.outbox.updateMany({ where: { aggregateId: sale.item.id, topic: 'deliver.esim' }, data: { status: 'COMPLETED' } });
+  await retryStaffJob(db, support, sale.item.id, 'mail');
+  assert.equal((await db.delivery.findFirstOrThrow({ where: { orderItemId: sale.item.id } })).status, 'PENDING');
+  assert.equal(await db.supplierOperation.count({ where: { orderItemId: sale.item.id } }), 1);
+});

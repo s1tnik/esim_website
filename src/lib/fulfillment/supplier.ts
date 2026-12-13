@@ -1,5 +1,5 @@
 import type { Credentials } from './credentials';
-export type SupplierProfile = { topupId: string; deviceId: string; credentials: Credentials };
+export type SupplierProfile = { topupId: string; deviceId: string; orderReference?: string; credentials: Credentials };
 export interface FulfillmentSupplier {
   readonly purchaseEnvironment?: 'production';
   readonly supplier: string;
