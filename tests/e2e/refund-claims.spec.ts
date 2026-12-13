@@ -30,3 +30,63 @@ test('buyer submits a position claim on mobile, support forwards privately, owne
     expect((await supportPage.request.post('/api/admin/refund-claims', { headers: { Origin: 'https://foreign.example' }, data: {} })).status()).toBe(403);
   } finally { await supportContext.close(); await ownerContext.close(); }
 });
+
+test('purchase history shows the saved pricing and a confirmed return for only the refunded eSIM', async ({ page, context }) => {
+  const user = await login(context, 'BUYER');
+  const tier = { name: 'Исследователь', cashbackPercent: 7 };
+  const plan = await db.plan.create({ data: { name: 'Тариф для истории', supplierPlanId: randomUUID(), durationDays: 7 } });
+  const now = new Date();
+  const order = await db.order.create({
+    data: {
+      userId: user.id, status: 'DELIVERED', paidAt: now, totalMinor: 175000,
+      pricingSnapshot: { tier, couponCode: 'FLY500', internalMarker: 'pricing-private-marker' },
+      items: {
+        create: ['Пакет Турция', 'Пакет Египет'].map((planName, position) => ({
+          planName, position, planId: plan.id, supplierPlanId: plan.supplierPlanId, durationDays: 7, isDaily: false,
+          unitPriceMinor: 100000, cashPaidMinor: position === 0 ? 75000 : 100000,
+          couponDiscountMinor: position === 0 ? 10000 : 0, bonusSpentPoints: position === 0 ? 150 : 0,
+        })),
+      },
+      payments: { create: { provider: 'claims-test', providerPaymentId: randomUUID(), providerAccountId: 'local',
+        status: 'SUCCEEDED', amountMinor: 175000, verifiedAt: now, testMode: true, idempotencyKey: randomUUID() } },
+    },
+    include: { items: { orderBy: { position: 'asc' } }, payments: true },
+  });
+  const [returned, kept] = order.items;
+  const payment = order.payments[0];
+  const availableAt = new Date(now.getTime() + 15 * 86400000);
+  const expiresAt = new Date(availableAt.getTime() + 365 * 86400000);
+  await db.orderItem.update({ where: { id: returned.id }, data: { refundedAt: now } });
+  const source = await db.bonusLot.create({
+    data: { orderItemId: kept.id, amount: 150, remaining: 150, availableAt, expiresAt },
+  });
+  await db.bonusUse.create({ data: { lotId: source.id, orderItemId: returned.id, amount: 150, restored: 150 } });
+  await db.bonusLot.create({
+    data: { orderItemId: returned.id, amount: 52, remaining: 0, availableAt, expiresAt, canceledAt: now,
+      entries: { create: [{ kind: 'ANNUL', points: -42, eventKey: randomUUID() }, { kind: 'DEBT', points: 10, eventKey: randomUUID() }] } },
+  });
+  await db.refund.create({
+    data: {
+      orderId: order.id, paymentId: payment.id, actorId: user.id, testMode: true, provider: payment.provider,
+      providerAccountId: payment.providerAccountId, providerRefundId: randomUUID(), currency: 'RUB', status: 'SUCCEEDED',
+      verifiedAt: now, amountMinor: 75000, idempotencyKey: randomUUID(), requestKey: randomUUID(), fingerprint: 'a'.repeat(64),
+      reason: 'Локальная проверка', requestBody: {}, requestFormat: 'test',
+      items: { create: { orderItemId: returned.id, status: 'REFUNDED', cashMinor: 75000, restorePoints: 150, cancelPoints: 52 } },
+    },
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/account?tab=orders');
+  await expect(page.getByText('История покупок', { exact: true })).toBeVisible();
+  await expect(page.getByText('Сайт LETO eSIM', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: `№ ${order.id.slice(0, 8)}` }).click();
+  await expect(page.getByText(/Исследователь.*Ставка начисления: 7%/)).toBeVisible();
+  await expect(page.getByText('Промокод: FLY500')).toBeVisible();
+  const refund = page.getByRole('article').filter({ hasText: 'Пакет Турция' });
+  await expect(refund).toContainText('eSIM возвращена');
+  await expect(refund).toContainText('Восстановлено бонусов150');
+  await expect(refund).toContainText('Аннулировано бонусов52');
+  await expect(page.getByRole('article').filter({ hasText: 'Пакет Египет' })).toContainText('Ожидаемое начисление');
+  await expect(page.locator('body')).not.toContainText('pricing-private-marker');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

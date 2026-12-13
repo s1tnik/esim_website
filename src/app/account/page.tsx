@@ -12,7 +12,7 @@ import { SESSION_COOKIE } from "@/lib/auth/http";
 import { sessionInfo } from "@/lib/auth/service";
 import { ownedEsims } from "@/lib/fulfillment/access";
 import { ownedOrders } from "@/lib/account/orders";
-import { dateLabel, money, orderStatuses } from "@/lib/account/status";
+import { dateLabel, money, orderChannels, orderStatuses } from "@/lib/account/status";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ProfileForm } from "@/components/auth/profile-form";
 import { PasswordForm } from "@/components/auth/password-form";
@@ -115,7 +115,7 @@ export default async function Account({searchParams}:{searchParams:Promise<{tab?
         <TabsContent value="orders">
           <Card>
             <CardHeader>
-              <CardTitle className="text-xl">История заказов</CardTitle>
+              <CardTitle className="text-xl">История покупок</CardTitle>
               <CardDescription>
                 Последние 50 заказов вашего аккаунта.
               </CardDescription>
@@ -127,6 +127,7 @@ export default async function Account({searchParams}:{searchParams:Promise<{tab?
                     <TableRow>
                       <TableHead>Заказ</TableHead>
                       <TableHead>Дата</TableHead>
+                      <TableHead>Место покупки</TableHead>
                       <TableHead>Статус</TableHead>
                       <TableHead className="text-right">Сумма</TableHead>
                     </TableRow>
@@ -139,11 +140,14 @@ export default async function Account({searchParams}:{searchParams:Promise<{tab?
                             href={`/account/orders/${order.id}`}
                             className="font-medium text-foreground underline-offset-4 hover:underline"
                           >
-                            {order.items[0]?.planName ??
-                              `Заказ ${order.id.slice(0, 8)}`}
+                            № {order.number}
                           </Link>
+                          {order.items.length > 0 && <p className="mb-0 mt-1 text-sm text-muted-foreground">
+                            {order.items.map((item) => item.planName).join(", ")}
+                          </p>}
                         </TableCell>
-                        <TableCell>{dateLabel(order.createdAt)}</TableCell>
+                        <TableCell>{dateLabel(order.purchaseDate)}</TableCell>
+                        <TableCell>{orderChannels[order.channel]}</TableCell>
                         <TableCell>
                           <Badge variant="secondary">
                             {orderStatuses[order.status]}

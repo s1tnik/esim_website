@@ -1,3 +1,9 @@
+export const orderChannels = {
+  WEBSITE: "Сайт LETO eSIM",
+  YANDEX_MARKET: "Яндекс Маркет",
+  WB_DIGITAL: "Wildberries",
+} as const;
+
 export const orderStatuses: Record<string, string> = {
   PENDING_PAYMENT: "Ожидает оплаты",
   PAID: "Оплачен",
