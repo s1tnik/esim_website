@@ -1683,6 +1683,37 @@ async function ledgerOperation(sample: Awaited<ReturnType<typeof ledgerFixture>>
   if (marketplace) await db.order.update({ where: { id: sale.order.id }, data: { channel: 'YANDEX_MARKET', channelAccountId: 'ledger-market', externalOrderId: randomUUID() } });
   return db.supplierOperation.create({ data: { orderItemId: sale.order.items[0].id, supplier: 'tsim', supplierAccountId: sample.externalAccountId, testMode: true, status: 'SUCCEEDED' }, include: { orderItem: true } });
 }
+test('finance exports paid units and later refunds with preserved TSim valuation', async () => {
+  const sale = await financeFixture('2045-01-02T00:00:00Z');
+  const item = sale.order.items[0];
+  const sample = await ledgerFixture();
+  const operation = await db.supplierOperation.create({ data: {
+    orderItemId: item.id, supplier: 'tsim', supplierAccountId: sample.externalAccountId, testMode: true, status: 'SUCCEEDED',
+  } });
+  const purchase = await ledgerPost(sample, 'PURCHASE', '10', { operationId: operation.id });
+  const command = { action: 'topup', accountId: sample.created.accountId, requestKey: randomUUID(), amount: '10', rubCost: '1100' };
+  const topup = await postSupplierLedger(db, sample.owner.id, command);
+  assert.deepEqual(await postSupplierLedger(db, sample.owner.id, command), topup);
+  const balance = await db.supplierLedgerEntry.findUniqueOrThrow({ where: { id: topup.entryId } });
+  assert.equal(balance.balanceRubMinor, 920000n);
+  await ledgerPost(sample, 'COMPENSATION', '4', { originalPurchaseId: purchase.entryId, occurredAt: new Date().toISOString() });
+
+  const refund = await financeRefund(sale, '2045-01-05T00:00:00Z', item.cashPaidMinor!);
+  await db.refundItem.create({ data: {
+    refundId: refund.id, orderItemId: item.id, status: 'REFUNDED', cashMinor: item.cashPaidMinor!, restorePoints: 0, cancelPoints: 0,
+  } });
+  const purchases = await financeReport(db, sale.owner.id, { from: '2045-01-02', to: '2045-01-02', mode: 'test' }, 'export');
+  assert.equal(purchases.items.totals[0].sold, '2');
+  assert.equal(purchases.items.totals[0].salesMinor, '100001');
+  assert.equal(purchases.items.totals[0].procurementMinor, '90000');
+  assert.equal(purchases.items.totals[0].missingProcurement, '1');
+  const refunds = await financeReport(db, sale.owner.id, { from: '2045-01-05', to: '2045-01-05', mode: 'test' }, 'export');
+  assert.equal(refunds.items.totals[0].sold, '0');
+  assert.equal(refunds.items.totals[0].refunded, '1');
+  assert.equal(refunds.items.rows[0].kind, 'REFUND');
+  assert.equal(refunds.items.rows[0].paidAt, '2045-01-02T00:00:00.000Z');
+  assert.equal(refunds.items.rows[0].compensationMinor, '36000');
+});
 test('supplier ledger freezes purchase cost and compensates at the original rate after later funding', async () => {
   const sample = await ledgerFixture();
   await ledgerPost(sample, 'TOPUP', '100', { rubCost: '11000' });

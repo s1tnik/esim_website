@@ -5,11 +5,15 @@ import { bounded, parseDecimal, credit, debit, compensation, type Quality, type 
 export class SupplierLedgerError extends Error { constructor(readonly kind: 'forbidden' | 'invalid' | 'conflict' | 'not_found' | 'export_limit') { super(kind); } }
 async function owner(tx: Pick<Prisma.TransactionClient, 'user'>, actorId: string) { if ((await tx.user.findUnique({ where: { id: actorId }, select: { role: true } }))?.role !== 'ADMIN') throw new SupplierLedgerError('forbidden'); }
 export async function postSupplierLedger(db: PrismaClient, actorId: string, raw: unknown) {
-  const result = ledgerCommand.safeParse(raw); if (!result.success) throw new SupplierLedgerError('invalid'); const data = result.data;
+  const result = ledgerCommand.safeParse(raw); if (!result.success) throw new SupplierLedgerError('invalid'); const command = result.data;
+  const data = command.action === 'topup' ? {
+    ...command, occurredAt: new Date().toISOString(), reference: `topup:${command.requestKey}`,
+    reason: 'Пополнение баланса TSim', estimated: false,
+  } : command;
   let amount: bigint, rub: bigint | null;
   try { amount = parseDecimal(data.amount, 6); rub = data.rubCost === null ? null : parseDecimal(data.rubCost, 2); } catch { throw new SupplierLedgerError('invalid'); }
   if (new Date(data.occurredAt) > new Date() || data.estimated && rub === null) throw new SupplierLedgerError('invalid');
-  const fingerprint = createHash('sha256').update(JSON.stringify([actorId, data])).digest('hex');
+  const fingerprint = createHash('sha256').update(JSON.stringify([actorId, command])).digest('hex');
   return db.$transaction(async tx => {
     await owner(tx, actorId);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`supplier-ledger:${data.requestKey}`}, 0))`;
@@ -27,10 +31,13 @@ export async function postSupplierLedger(db: PrismaClient, actorId: string, raw:
       account = await tx.supplierLedgerAccount.findUnique({ where: { id: data.accountId } }); if (!account) throw new SupplierLedgerError('not_found');
     }
     const previous = await tx.supplierLedgerEntry.findFirst({ where: { accountId: account.id }, orderBy: { sequence: 'desc' } });
+    if (data.action === 'topup' && (account.supplier !== 'tsim' || account.currency !== 'USD' || !previous)) {
+      throw new SupplierLedgerError('invalid');
+    }
     if (data.action === 'entry' && (!previous || previous.sequence !== data.expectedSequence || new Date(data.occurredAt) < previous.occurredAt)) throw new SupplierLedgerError('conflict');
     if (await tx.supplierLedgerEntry.count({ where: { accountId: account.id, reference: data.reference } })) throw new SupplierLedgerError('conflict');
     const balance: Balance = previous ? { atoms: previous.balanceAtoms, rubMinor: previous.balanceRubMinor, quality: previous.balanceQuality as Quality } : { atoms: 0n, rubMinor: 0n, quality: 'FACT' };
-    const kind = data.action === 'create' ? 'OPENING' : data.kind;
+    const kind = data.action === 'create' ? 'OPENING' : data.action === 'topup' ? 'TOPUP' : data.kind;
     let next = balance, cost = rub, valuation: string = rub === null ? 'UNKNOWN' : data.estimated ? 'ESTIMATE' : 'FACT';
     let basisAtoms: bigint | null = null, basisRub: bigint | null = null, observed: bigint | null = null;
     let operationId: string | null = null, originalPurchaseId: string | null = null, expectedPlanId: string | null = null, recordedPlanId: string | null = null, packageMatches: boolean | null = null;
@@ -65,7 +72,7 @@ export async function postSupplierLedger(db: PrismaClient, actorId: string, raw:
       bounded(next.atoms); if (next.rubMinor !== null) bounded(next.rubMinor);
     } catch (error) { if (error instanceof SupplierLedgerError) throw error; throw new SupplierLedgerError('invalid'); }
     const sequence = (previous?.sequence ?? 0) + 1;
-    const entry = await tx.supplierLedgerEntry.create({ data: { accountId: account.id, sequence, kind, amountAtoms: amount, rubCostMinor: cost, valuation, basisAtoms, basisRubMinor: basisRub, balanceAtoms: next.atoms, balanceRubMinor: next.rubMinor, balanceQuality: next.quality, observedBalanceAtoms: observed, operationId, originalPurchaseId, recordedPlanId, expectedPlanId, packageMatches, channel, reference: data.reference, reason: data.reason, occurredAt: new Date(data.occurredAt), actorId, requestKey: data.requestKey, fingerprint } });
+    const entry = await tx.supplierLedgerEntry.create({ data: { accountId: account.id, sequence, kind, amountAtoms: amount, rubCostMinor: cost, valuation, basisAtoms, basisRubMinor: basisRub, balanceAtoms: next.atoms, balanceRubMinor: next.rubMinor, balanceQuality: next.quality, observedBalanceAtoms: observed, operationId, originalPurchaseId, recordedPlanId, expectedPlanId, packageMatches, channel, reference: data.reference, reason: data.reason, occurredAt: data.action === 'topup' ? new Date() : new Date(data.occurredAt), actorId, requestKey: data.requestKey, fingerprint } });
     await tx.auditLog.create({ data: { actorId, action: `supplier_ledger.${kind.toLowerCase()}`, entityType: 'SupplierLedgerEntry', entityId: entry.id } });
     return { accountId: account.id, entryId: entry.id, sequence };
   });

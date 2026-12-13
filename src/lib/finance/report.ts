@@ -1,5 +1,7 @@
 import 'server-only';
 import { Prisma, type PrismaClient } from '@/generated/prisma/client';
+import { activeClaimStatuses } from '@/lib/refund-claims/constants';
+import { financeItems } from './items';
 import { financeFilters, FinanceError } from './filters';
 type Summary = { provider: string; currency: string; payments: bigint; orders: bigint; refunds: bigint; received: bigint; returned: bigint };
 type Event = { id: string; orderId: string; kind: string; provider: string; currency: string; amount: number; occurredAt: Date };
@@ -56,7 +58,30 @@ export async function financeReport(db: PrismaClient, actorId: string, raw: Reco
       SELECT count(*) AS count FROM "Refund" r JOIN "Payment" p ON p.id = r."paymentId" JOIN "Order" o ON o.id = p."orderId"
       WHERE o.channel = 'WEBSITE' AND p."testMode" = ${filters.testMode} AND r.status = 'SUCCEEDED'
         AND (r."verifiedAt" IS NULL OR r."providerRefundId" IS NULL OR r."orderId" <> p."orderId" OR r.provider <> p.provider OR r."providerAccountId" <> p."providerAccountId" OR r."testMode" <> p."testMode" OR r.currency <> p.currency)`);
+    const items = await financeItems(tx, base, filters, output === 'export');
+    const customerBonuses = await tx.$queryRaw<{ available: string; pending: string; frozen: string; debt: string }[]>(Prisma.sql`${base},
+      bonus_balances AS (
+        SELECT l.remaining, d.owed, CASE
+          WHEN l."canceledAt" IS NOT NULL OR l."expiresAt" <= now() THEN NULL
+          WHEN l."frozenAt" IS NOT NULL OR rc.status::text IN (${Prisma.join(activeClaimStatuses)}) THEN 'frozen'
+          WHEN l."availableAt" > now() THEN 'pending'
+          WHEN e.id IS NULL AND o.status <> 'DELIVERED' THEN 'frozen'
+          ELSE 'available'
+        END AS bucket
+        FROM "BonusLot" l JOIN "OrderItem" i ON i.id = l."orderItemId"
+        JOIN "Order" o ON o.id = i."orderId"
+        LEFT JOIN "BonusDebt" d ON d."lotId" = l.id
+        LEFT JOIN "RefundClaim" rc ON rc."orderItemId" = i.id
+        LEFT JOIN "Esim" e ON e."orderItemId" = i.id
+        WHERE o."userId" IS NOT NULL
+          AND EXISTS (SELECT 1 FROM eligible p WHERE p."orderId" = o.id AND p.currency = 'RUB')
+      )
+      SELECT coalesce(sum(remaining) FILTER (WHERE bucket = 'available'), 0)::text AS available,
+        coalesce(sum(remaining) FILTER (WHERE bucket = 'pending'), 0)::text AS pending,
+        coalesce(sum(remaining) FILTER (WHERE bucket = 'frozen'), 0)::text AS frozen,
+        coalesce(sum(owed), 0)::text AS debt FROM bonus_balances`);
     return {
+      items, customerBonuses: customerBonuses[0],
       filters: { from: filters.from, to: filters.to, mode: filters.mode, page: filters.page, timezone: 'UTC' }, generatedAt: new Date().toISOString(),
       summary: summary.map(row => ({ provider: row.provider, currency: row.currency, payments: String(row.payments), orders: String(row.orders), refunds: String(row.refunds), receivedMinor: String(row.received), returnedMinor: String(row.returned), netMinor: String(row.received - row.returned) })),
       bonuses: bonuses.map(row => ({ kind: row.kind, points: String(row.points), entries: String(row.entries) })),
