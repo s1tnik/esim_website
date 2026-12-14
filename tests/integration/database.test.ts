@@ -31,6 +31,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { config } from "dotenv";
 import { Client } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -127,9 +128,11 @@ test("migration deploy can run twice without changing existing data", async () =
     user.email,
   );
   const migrations = await db.$queryRaw<
-    Array<{ count: bigint }>
-  >`SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL`;
-  assert.equal(Number(migrations[0].count), 17);
+    Array<{ migration_name: string }>
+  >`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`;
+  const expected = readdirSync('prisma/migrations', { withFileTypes: true })
+    .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+  assert.deepEqual(migrations.map(row => row.migration_name).sort(), expected);
 });
 
 test("database rejects orphaned order items and invalid money", async () => {
@@ -1646,7 +1649,8 @@ test('CMS information pages keep drafts private and publish/roll back their own 
   const owner = await contentOwner();
   for (const key of infoKeys) {
     const initial = defaultContent(key); if (initial.kind !== 'article') throw new Error();
-    const payload = { ...initial, paragraphs: [`Private article ${key}`] };
+    const text = key === 'offer' ? `Оферта ${'Условия договора. '.repeat(7000).trimEnd()}` : `Private article ${key}`;
+    const payload = { ...initial, paragraphs: [text], ...(key === 'offer' ? { bodyHtml: `<p><strong>${text}</strong></p>` } : {}) };
     const saved = await changeContent(db, owner.id, { action: 'save', key, expectedRevision: 0, requestKey: randomUUID(), payload });
     assert.deepEqual(await publishedContent(db, key), initial);
     const pub = await changeContent(db, owner.id, { action: 'publish', key, expectedRevision: saved.revision, requestKey: randomUUID(), versionId: saved.versionId });

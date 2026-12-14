@@ -1,4 +1,5 @@
 'use client';
+import { RichContent } from '@/components/rich-content';
 import { useMemo, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,7 +25,7 @@ export function DeviceSearch({ content }: { content: DevicesPayload }) {
       <h3 className="font-semibold">{selected.model}</h3>
       <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="device-region">Регион первоначальной продажи</Label><select id="device-region" className="min-h-10 w-full rounded-md border bg-background px-3" value={region} onChange={event => setRegion(event.target.value as DeviceRegion)}><option value="unknown">Не знаю</option><option value="china">Материковый Китай</option><option value="hkmo">Гонконг или Макао</option><option value="japan">Япония</option><option value="other">Другой регион</option></select><p className="text-xs text-muted-foreground">Регион телефона, а не страна поездки.</p></div>
       <div className="space-y-2"><Label htmlFor="device-lock">Блокировка оператором</Label><select id="device-lock" className="min-h-10 w-full rounded-md border bg-background px-3" value={lock} onChange={event => setLock(event.target.value as typeof lock)}><option value="unknown">Не проверял</option><option value="unlocked">Разрешены SIM других операторов</option><option value="locked">Есть блокировка оператором</option></select></div></div>
-      <div role="status" className="space-y-2"><p className="font-semibold">{verdict?.message}</p><p className="whitespace-pre-line text-sm">{selected.group.note}</p></div>
+      <div role="status" className="space-y-2"><p className="font-semibold">{verdict?.message}</p>{selected.group.noteHtml ? <RichContent className="text-sm" html={selected.group.noteHtml} /> : <p className="whitespace-pre-line text-sm">{selected.group.note}</p>}</div>
       <div className="space-y-2">{selected.group.sources.map(source => <p key={source.url} className="text-sm break-words"><a className="underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a><span className="block text-xs text-muted-foreground">Проверено: {source.checkedOn}</span></p>)}</div>
     </div>}
     <p className="text-sm text-muted-foreground">База дополняется. Точный код модели смотрите в разделе «Об устройстве». Не отправляйте IMEI, EID или QR-код для этой проверки.</p>

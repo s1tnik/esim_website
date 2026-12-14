@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@/generated/prisma/client';
 import { contentCommand, contentKey, contentPayload, contentDefinitions, type ContentKey } from './schema';
 import { defaultContent } from './defaults';
+import { visibleContent } from './visibility';
 export class ContentError extends Error { constructor(readonly kind: 'forbidden' | 'invalid' | 'conflict' | 'not_found') { super(kind); } }
 const versionSelect = { id: true, number: true, payload: true, createdAt: true } as const;
 async function owner(tx: Pick<Prisma.TransactionClient, 'user'>, actorId: string) {
@@ -13,7 +14,7 @@ function valid(key: ContentKey, payload: unknown) {
 }
 export async function publishedContent(db: Pick<PrismaClient, 'contentDocument'>, key: ContentKey) {
   const doc = await db.contentDocument.findUnique({ where: { key }, select: { published: { select: { payload: true } } } });
-  return doc?.published ? valid(key, doc.published.payload) : defaultContent(key);
+  return doc?.published ? visibleContent(valid(key, doc.published.payload)) : defaultContent(key);
 }
 export async function contentDetail(db: PrismaClient, actorId: string, key: ContentKey) {
   if (!contentKey.safeParse(key).success) throw new ContentError('invalid');

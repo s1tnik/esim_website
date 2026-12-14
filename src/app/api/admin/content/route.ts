@@ -5,6 +5,7 @@ import { checkOrigin, readAuthJson, jsonPrivate } from '@/lib/auth/http';
 import { getDb } from '@/lib/db/client';
 import { contentKey } from '@/lib/content/schema';
 import { changeContent, contentDetail, contentVersionPreview, ContentError } from '@/lib/content/service';
+const maxRequestBytes = 8 * 1024 * 1024;
 function failure(error: unknown) {
   if (error instanceof ContentError) {
     if (error.kind === 'forbidden' || error.kind === 'not_found') return jsonPrivate({ message: 'Не найдено.' }, 404);
@@ -22,5 +23,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!checkOrigin(request)) return jsonPrivate({ message: 'Запрос отклонён.' }, 403);
   const user = await adminUser(); if (!user) return jsonPrivate({ message: 'Не найдено.' }, 404);
-  try { const result = await changeContent(getDb(), user.id, await readAuthJson(request, 150000)); revalidatePath('/', 'layout'); return jsonPrivate(result); } catch (error) { return failure(error); }
+  if (Number(request.headers.get('content-length')) > maxRequestBytes) {
+    return jsonPrivate({ message: 'Размер запроса превышает 8 МБ.' }, 413);
+  }
+  try { const result = await changeContent(getDb(), user.id, await readAuthJson(request, maxRequestBytes)); revalidatePath('/', 'layout'); return jsonPrivate(result); } catch (error) { return failure(error); }
 }

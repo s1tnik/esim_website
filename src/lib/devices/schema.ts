@@ -1,8 +1,9 @@
 import { z } from 'zod';
-const text = (max: number) => z.string().trim().min(1).max(max).refine(value => !/[\x00-\x1f\x7f]/.test(value));
+import { richTextSchema } from '@/lib/content/rich-text';
+const text = z.string().trim().min(1).refine(value => !/[\x00-\x1f\x7f]/.test(value));
 export const deviceStatus = z.enum(['LISTED', 'CHECK', 'UNSUPPORTED']);
 const source = z.object({
-  label: text(100),
+  label: text,
   url: z.string().url().max(2048).refine(value => {
     try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && ['support.apple.com', 'support.google.com', 'www.samsung.com', 'support-cacyber.samsung.com'].includes(url.hostname); } catch { return false; }
   }),
@@ -13,14 +14,16 @@ export function normalizeModel(value: string) {
 }
 export const deviceGroupSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-  brand: text(80),
-  models: z.array(text(100)).min(1).max(80),
-  note: z.string().trim().min(1).max(1500),
+  brand: text,
+  hidden: z.boolean().optional(),
+  models: z.array(text).min(1).max(80),
+  note: z.string().trim().min(1),
+  noteHtml: richTextSchema,
   regions: z.object({ china: deviceStatus, hkmo: deviceStatus, japan: deviceStatus, other: deviceStatus }).strict(),
   sources: z.array(source).min(1).max(3),
 }).strict();
 export const devicesPayloadSchema = z.object({
-  kind: z.literal('devices'), title: text(160), intro: z.string().trim().min(1).max(2000), groups: z.array(deviceGroupSchema).min(1).max(100),
+  kind: z.literal('devices'), title: text, intro: z.string().trim().min(1), introHtml: richTextSchema, introHidden: z.boolean().optional(), groups: z.array(deviceGroupSchema).min(1).max(100),
 }).strict();
 export type DevicesPayload = z.infer<typeof devicesPayloadSchema>;
 export type DeviceGroup = z.infer<typeof deviceGroupSchema>;

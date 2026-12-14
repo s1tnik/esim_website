@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { defaultContent } from '../src/lib/content/defaults';
 import { contentPayload, contentKey, infoKeys, contentDefinitions } from '../src/lib/content/schema';
+import { visibleContent } from '../src/lib/content/visibility';
 import { ContentBody } from '../src/components/content-body';
 test('bundled FAQ and installation are valid, independently cloned content defaults', () => {
   for (const key of contentKey.options) assert.equal(contentPayload.safeParse(defaultContent(key)).success, true);
@@ -11,7 +12,22 @@ test('bundled FAQ and installation are valid, independently cloned content defau
 });
 test('content schema preserves existing anchors, unique IDs and a bounded featured FAQ set', () => {
   const faq = defaultContent('faq'); if (faq.kind !== 'faq') throw new Error();
-  for (const invalid of [{ ...faq, items: faq.items.slice(1) }, { ...faq, items: [...faq.items, faq.items[0]] }, { ...faq, items: faq.items.map(item => ({ ...item, featured: false })) }, { ...faq, items: faq.items.map(item => ({ ...item, answer: 'x'.repeat(8000) })) }]) assert.equal(contentPayload.safeParse(invalid).success, false);
+  for (const invalid of [{ ...faq, items: faq.items.slice(1) }, { ...faq, items: [...faq.items, faq.items[0]] }, { ...faq, items: faq.items.map(item => ({ ...item, featured: false })) }]) assert.equal(contentPayload.safeParse(invalid).success, false);
+});
+
+test('long formatted text survives validation and the public renderer discards executable markup', () => {
+  const body = defaultContent('offer');
+  if (body.kind !== 'article') throw new Error();
+  const text = 'Условия договора. '.repeat(7000);
+  const saved = contentPayload.parse({ ...body, paragraphs: [text],
+    bodyHtml: `<h2>Оферта</h2><p onclick="alert(1)"><strong>${text}</strong></p><script>bad()</script><a href="&#106;avascript:alert(1)">Небезопасная</a><a href="/info/privacy">Политика</a>` });
+  if (saved.kind !== 'article') throw new Error();
+  const html = renderToStaticMarkup(createElement(ContentBody, { content: saved }));
+  assert.ok(html.includes('<h2>Оферта</h2>'));
+  assert.ok(html.includes(`<strong>${text}</strong>`));
+  assert.ok(html.includes('href="/info/privacy"'));
+  assert.doesNotMatch(html, /onclick|javascript:|<script|bad\(\)/);
+  assert.equal(renderToStaticMarkup(createElement(ContentBody, { content: visibleContent({ ...saved, bodyHidden: true }) })), '');
 });
 test('guide links reject script, data, insecure, malformed and credential URLs without throwing', () => {
   const guide = defaultContent('installation'); if (guide.kind !== 'guide') throw new Error();
@@ -34,4 +50,30 @@ test('information pages preserve existing text and resolve to their own public r
   assert.equal(contentPayload.safeParse({ kind: 'article', title: 'Title', intro: 'Intro', paragraphs: [] }).success, false);
   const body = defaultContent('about'); if (body.kind !== 'article') throw new Error(); body.paragraphs = ['<script>window.invalid=1</script>'];
   const html = renderToStaticMarkup(createElement(ContentBody, { content: body })); assert.ok(html.includes('&lt;script&gt;')); assert.equal(html.includes('<script>'), false);
+});
+
+test('visibility keeps saved blocks intact and filters each public content type', () => {
+  const faq = defaultContent('faq');
+  const guide = defaultContent('installation');
+  const devices = defaultContent('compatibility');
+  const article = defaultContent('about');
+  if (faq.kind !== 'faq' || guide.kind !== 'guide' || devices.kind !== 'devices' || article.kind !== 'article') throw new Error();
+
+  for (const [content, blocks] of [
+    [faq, faq.items],
+    [guide, guide.sections],
+    [devices, devices.groups],
+  ] as const) {
+    Object.assign(blocks[0], { hidden: true });
+    const saved = contentPayload.parse(content);
+    const visible = visibleContent(saved);
+    const visibleBlocks = visible.kind === 'faq' ? visible.items : visible.kind === 'guide' ? visible.sections : visible.kind === 'devices' ? visible.groups : [];
+    assert.deepEqual(visibleBlocks, blocks.slice(1));
+    assert.equal(blocks[0].hidden, true);
+  }
+  const visibleArticle = visibleContent(contentPayload.parse({ ...article, introHidden: true, bodyHidden: true }));
+  assert.equal(visibleArticle.intro, '');
+  assert.equal(renderToStaticMarkup(createElement(ContentBody, { content: visibleArticle })), '');
+  assert.equal(visibleContent(article).intro, article.intro);
+  assert.ok(renderToStaticMarkup(createElement(ContentBody, { content: article })).includes('<p'));
 });

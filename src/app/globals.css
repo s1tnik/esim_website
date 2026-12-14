@@ -1791,3 +1791,54 @@
     }
   }
 }
+@layer components {
+  .rich-content {
+    overflow-wrap: anywhere;
+  }
+  .rich-content > :where(p, h2, h3, h4, ul, ol, blockquote) + :where(p, h2, h3, h4, ul, ol, blockquote) {
+    margin-top: 0.75em;
+  }
+  .rich-content :where(h2, h3, h4) {
+    color: var(--foreground);
+    font-weight: 700;
+  }
+  .rich-content :where(h2) { font-size: 1.35em; }
+  .rich-content :where(h3, h4) { font-size: 1.15em; }
+  .rich-content ul { list-style: disc; padding-inline-start: 1.5em; }
+  .rich-content ol { list-style: decimal; padding-inline-start: 1.5em; }
+  .rich-content a { text-decoration: underline; text-underline-offset: 0.16em; }
+  .rich-content blockquote {
+    border-inline-start: 3px solid var(--border);
+    padding-inline-start: 1em;
+  }
+  .rich-editor {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--background);
+  }
+  .rich-editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+    padding: 0.4rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .rich-editor .rich-editor-input {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0 0 0.75rem 0.75rem;
+  }
+  .rich-editor-input [contenteditable] {
+    min-height: 7rem;
+    max-height: 55vh;
+    padding: 0.75rem;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+  .rich-editor-input [contenteditable]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
